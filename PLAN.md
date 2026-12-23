@@ -3,8 +3,7 @@
 This plan was approved on 23 December 2026. The research behind it is in
 [RESEARCH.md](RESEARCH.md).
 
-**Status:** Phase 0 is done. Phase 1 waits for the open point about PARI
-(see Decisions).
+**Status:** Phases 0 and 1 are done. Phase 2 (quaternions over Z_F) is next.
 
 ## Decisions
 
@@ -17,11 +16,15 @@ Answers of 23 December 2026 to the questions that came with the plan:
 2. **Order:** even degree and parallel weight 2 first (Phases 1–4). Odd degree
    gets only p-new parts at first.
 3. **Shimura curves:** Phase 9 stays in the plan.
-4. **PARI:** "Use only python". Our code never calls PARI. **Open:** may the code
-   use Sage functions that use PARI inside? Examples are `F.ideal(2).factor()`,
-   `F.narrow_class_group()`, `F.ring_of_integers()` and `P1NFList`. If not,
-   the code must provide its own Python versions of them. Also open: whether
-   Cython is allowed in Phase 8. Both points are to be settled before Phase 1.
+4. **PARI:** allowed. The first answer was "Use only python", but on the same
+   day, at the start of Phase 1, it changed to: use PARI where it makes the
+   implementation easier and faster. So the code uses PARI both directly (for
+   example `qfminim` for short vectors and `bnrisprincipal` for narrow
+   classes) and through Sage's number-field functions. Where an exact method
+   is just as easy, it is preferred to a numerical one; for example,
+   ζ_F(−1) comes from Siegel's exact formula, and PARI's numerical `lfun`
+   only checks it in the tests. **Still open:** whether Cython is allowed in
+   Phase 8.
 
 ## What the research found
 
@@ -42,7 +45,7 @@ Answers of 23 December 2026 to the questions that came with the plan:
   object is `HilbertCuspForms`, as in Magma.
 - **What Sage lacks.** Over a number field, Sage 10.10 has quaternion algebras
   but no maximal orders, no ideals, no ideal classes and no local splittings.
-  This is the largest part of the work, and it is written without PARI.
+  This is the largest part of the work.
 
 ## How the computation works: one example
 
@@ -86,18 +89,25 @@ There are five layers, and each layer uses only the layers before it.
 ### Layer 1: the field
 
 **`TotallyRealFieldData(F)`** represents the field F together with the
-arithmetic of Z_F that everything else needs.
-- `class_group()`, `narrow_class_group()`
-- `totally_positive_units_mod_squares()`: representatives of U^+/U^2. For
-  Q(√5) this is just 1.
+arithmetic of Z_F that everything else needs. *Done in Phase 1*, in
+`hilbert_modular_forms/field.py`.
+- `real_places()`, `signs(x)`, `is_totally_positive(x)`: exact signs at the
+  real places, in the order of `F.real_embeddings()`.
+- `class_group()`, `class_number()`, `narrow_class_group()`,
+  `narrow_class_number()`
+- `narrow_class_log(I)`: the class of I in Cl^+(F), as exponents (PARI's
+  `bnrisprincipal`).
+- `units()`, `totally_positive_units_mod_squares()`: representatives of
+  U^+/U^2. For Q(√5) this is just 1.
 - `totally_positive_generator(I)`: a totally positive generator of I, or
   `None`.
 - `narrow_class_primes(avoid)`: a few primes, prime to `avoid`, whose classes
   generate Cl^+(F).
-- `zeta_minus_one()`: ζ_F(−1) by Siegel's formula, without PARI. Q(√5) gives
+- `zeta_minus_one()`: ζ_F(−1) by Siegel's exact formula (the Hilbert
+  Eisenstein series of weight 2 restricted to the diagonal). Q(√5) gives
   1/30 and Q(√2) gives 1/12.
-- `eichler_mass(D, N)`: Eichler's mass formula. For Q(√5) with D = N = 1 it
-  gives 1/60.
+- `eichler_mass(D, N)`: Eichler's mass formula (Kirschmer–Voight, (5.1) and
+  (5.2)). For Q(√5) with D = N = 1 it gives 1/60.
 
 ### Layer 2: quaternion arithmetic over Z_F (the part Sage lacks)
 
@@ -124,7 +134,7 @@ two-sided). It is also stored as a Z-lattice of rank 4n.
 - `left_order()`, `right_order()`, `conjugate()`, `inverse()`, and products
   `I*J`.
 - `short_vectors(bound, ν)`: short vectors of the form
-  x ↦ Tr_{F/Q}(nrd(x)/ν), found with fpylll.
+  x ↦ Tr_{F/Q}(nrd(x)/ν), found with PARI's `qfminim`.
 - `is_equivalent(J)`: an α with J = αI, or `None` (Kirschmer–Voight,
   Algorithm 6.3).
 - `neighbours(p)`: the N(p)+1 ideals J ⊂ I with nrd(J) = p·nrd(I).
@@ -245,11 +255,10 @@ Fourier coefficients are available only for newforms, because for them a(n) is
 the eigenvalue of T_n. For example, the form at norm 31 has
 a((4)) = a((2))² − N((2)) = 9 − 4 = 5.
 
-**Helper modules (no PARI).**
-- `linear_algebra.py`: `hnf` and `kernel`, which call FLINT explicitly. Sage's
-  defaults call PARI for small integer matrices.
-- `enumeration.py`: `short_vectors`, which uses fpylll. Sage's
-  `short_vector_list_up_to_length` calls PARI's `qfminim`.
+**Helper module.** `enumeration.py` has `short_vectors(G, bound)`, the short
+vectors of a positive definite form with rational Gram matrix, found with
+PARI's `qfminim` (*done in Phase 1*). The FLINT and fpylll helpers planned
+earlier are not needed now that PARI is allowed.
 
 ### How it will look
 
@@ -278,9 +287,14 @@ commit message, and the user makes the commit.
 
 - **Phase 0, skeleton:** the package, the doctest setup, and a file of test
   data. *Done.*
-- **Phase 1, field tools:** `TotallyRealFieldData`, ζ_F(−1), the mass, and the
-  FLINT/fpylll helpers.
+- **Phase 1, field tools:** `TotallyRealFieldData`, ζ_F(−1), the mass, and
+  `short_vectors`. *Done.*
   - *Tests:* ζ(−1) = 1/30 for Q(√5) and 1/12 for Q(√2); mass 1/60.
+  - *Also tested:* ζ_F(−1) against PARI's numerical `lfun` for fields of
+    degree 2, 3 and 4; the mass against Sage's `BrandtModule` over Q (also
+    for Eichler orders) and against the orbit sizes at the levels of norm 31
+    and 61 over Q(√5); h^+ = h · #(U^+/U^2); short vectors against a search
+    through a box and against the root lattice E_8.
 - **Phase 2, quaternions over Z_F:** orders, ideals, maximal orders,
   splittings, unit groups, the equivalence test, neighbours and ideal classes.
   *Tests:*
@@ -314,7 +328,8 @@ commit message, and the user makes the commit.
     the primes of norm 7, 8, 13, 13, 13
   - a field of degree 1, checked against `BrandtModule(11)`
 - **Phase 8, speed:** faster code for the P^1 orbits and the Hecke loops
-  (Cython only if Decision 4 allows it), and saving the per-field data to disk.
+  (Cython only if the user agrees; see Decision 4), and saving the per-field
+  data to disk.
 - **Phase 9, Shimura curves:** full spaces in odd degree.
   - *Tests:* the examples of Greenberg–Voight and Voight (cubic fields of
     discriminant 1101 and 2057).
@@ -347,4 +362,8 @@ The code will also check itself in a debug mode:
   Voight (arXiv:2506.21981) seems to extend the definite method to more levels;
   it has not been read yet.
 - **Speed:** the short-vector searches run on lattices of rank 4n, so they get
-  slower as the degree grows.
+  slower as the degree grows. The same holds for ζ_F(−1): it takes about
+  0.1 s in degree 2 to 4 and under a second in degree 5, but 74 s for the
+  sextic field of discriminant 300125. Its search covers a ball much larger
+  than the region of totally positive elements; a search restricted to that
+  region would fix this (Phase 8).
