@@ -12,14 +12,27 @@ This is the definite method of Dembélé, Dembélé--Donnelly and Dembélé--Voi
 which Magma also uses. The file ``PLAN.md`` describes the classes and the
 phases of the work.
 
-At the moment the package contains the test data (phase 0 of the plan) and
-the arithmetic of totally real fields (phase 1):
+At the moment the package contains the test data (phase 0 of the plan), the
+arithmetic of totally real fields (phase 1) and quaternion orders and ideals
+over them (phase 2):
 
 - :class:`~hilbert_modular_forms.field.TotallyRealFieldData`: signs and total
   positivity, class groups and narrow class groups, totally positive units and
   generators, `\zeta_F(-1)` and Eichler's mass formula;
 - :func:`~hilbert_modular_forms.enumeration.short_vectors`: the short vectors
-  of a positive definite quadratic form.
+  of a positive definite quadratic form;
+- :func:`~hilbert_modular_forms.quaternion.definite_quaternion_algebra` and
+  :func:`~hilbert_modular_forms.quaternion.maximal_order`: totally definite
+  quaternion algebras with given ramification, and their maximal orders;
+- :class:`~hilbert_modular_forms.quaternion.QuaternionOrderNF` and
+  :class:`~hilbert_modular_forms.quaternion.QuaternionIdealNF`: orders and
+  ideals, stored as lattices;
+- :class:`~hilbert_modular_forms.splitting.LocalSplitting`: the isomorphism
+  `\mathcal O/\mathfrak N\mathcal O \cong M_2(\ZZ_F/\mathfrak N)`;
+- :class:`~hilbert_modular_forms.unit_group.QuaternionUnitGroup`: the finite
+  group `\mathcal O^\times/\ZZ_F^\times`;
+- :class:`~hilbert_modular_forms.ideal_classes.RightIdealClasses`: the classes
+  of right ideals of a maximal or Eichler order.
 
 EXAMPLES::
 
@@ -31,6 +44,14 @@ EXAMPLES::
     sage: F.<w> = NumberField(x^2 - x - 1)
     sage: TotallyRealFieldData(F).eichler_mass()
     1/60
+
+The mass `1/60` belongs to the icosian ring, a maximal order with 60 units
+modulo `\ZZ_F^\times` and a single class of right ideals::
+
+    sage: from hilbert_modular_forms import definite_quaternion_algebra, maximal_order
+    sage: O = maximal_order(definite_quaternion_algebra(F))
+    sage: O.unit_group().order(), O.right_ideal_classes().cardinality()
+    (60, 1)
 
 TESTS:
 
@@ -61,6 +82,13 @@ __version__ = "0.0.1"
 # Sage, so they are imported only when one of their names is first used.
 _LAZY_IMPORTS = {
     "TotallyRealFieldData": "hilbert_modular_forms.field",
+    "definite_quaternion_algebra": "hilbert_modular_forms.quaternion",
+    "maximal_order": "hilbert_modular_forms.quaternion",
+    "QuaternionOrderNF": "hilbert_modular_forms.quaternion",
+    "QuaternionIdealNF": "hilbert_modular_forms.quaternion",
+    "LocalSplitting": "hilbert_modular_forms.splitting",
+    "QuaternionUnitGroup": "hilbert_modular_forms.unit_group",
+    "RightIdealClasses": "hilbert_modular_forms.ideal_classes",
 }
 
 __all__ = sorted(_LAZY_IMPORTS)

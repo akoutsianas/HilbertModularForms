@@ -3,7 +3,8 @@
 This plan was approved on 23 December 2026. The research behind it is in
 [RESEARCH.md](RESEARCH.md).
 
-**Status:** Phases 0 and 1 are done. Phase 2 (quaternions over Z_F) is next.
+**Status:** Phases 0, 1 and 2 are done. Phase 3 (weight 2 in even degree) is
+next.
 
 ## Decisions
 
@@ -111,20 +112,36 @@ arithmetic of Z_F that everything else needs. *Done in Phase 1*, in
 
 ### Layer 2: quaternion arithmetic over Z_F (the part Sage lacks)
 
+*Done in Phase 2*, in `quaternion.py`, `splitting.py`, `unit_group.py` and
+`ideal_classes.py`. Where the code differs from the first plan, this section
+says so.
+
 The function **`definite_quaternion_algebra(F, primes=[])`** returns the algebra
 ramified at all real places and at the given primes. It uses Sage's own
-`QuaternionAlgebra`.
+`QuaternionAlgebra`. It first tries small a and b (for example (−1, −1) over
+Q(√5), but (−1, −3) over Q(√17)). If none fits, PARI builds the algebra from
+its Hasse invariants. This happens when a ramified prime is inert over Q, as
+(2) and (3) over Q(√5): rational a and b can never ramify there.
+
+The function **`maximal_order(B)`** (new) returns a maximal order of B. PARI's
+`alginit` computes it, and the code converts it to Sage's coordinates, with
+PARI's random seed fixed so that the same order comes back every time.
 
 **`QuaternionOrderNF`** represents an order O of B: a subring containing Z_F
-that is a lattice of full rank. It is stored by a Z-basis of rank 4n.
+that is a lattice of full rank. It is stored by a Z-basis of rank 4n, in
+Hermite normal form, so two lattices are equal exactly when their matrices
+are.
 - `discriminant()`, `is_maximal()`
-- `maximal_order()`: a maximal order that contains O. It enlarges O one prime
-  at a time (the radical–idealizer method).
+- `maximal_order()`: a maximal order that contains O. *Changed:* instead of
+  the radical–idealizer method, it takes the right order of M·O, where M is
+  PARI's maximal order; this right order is maximal and contains O.
 - `unit_group()`, `local_splitting(N)`, `right_ideal(gens)`,
-  `left_ideal(gens)`, `right_ideal_classes()`
+  `left_ideal(gens)`, `unit_ideal()`, `right_ideal_classes(avoid)`
 - `eichler_order(N)`: the Eichler suborder of level N, used only for checks.
-- `theta_series(m)`: how many α have Tr_{F/Q} nrd(α) = 1, 2, …, m. It is a
-  quick way to show that two orders are not isomorphic.
+- `eichler_level()` (new): the level of a maximal order or of an order made
+  by `eichler_order`. The class search needs it for the mass formula.
+- `theta_series(m)`: the theta series Σ q^{Tr nrd(α)} up to q^m. It is a
+  quick way to show that two orders are not conjugate.
 
 *Example:* the icosian ring has discriminant (1) and 60 units modulo Z_F^×.
 
@@ -137,21 +154,32 @@ two-sided). It is also stored as a Z-lattice of rank 4n.
   x ↦ Tr_{F/Q}(nrd(x)/ν), found with PARI's `qfminim`.
 - `is_equivalent(J)`: an α with J = αI, or `None` (Kirschmer–Voight,
   Algorithm 6.3).
-- `neighbours(p)`: the N(p)+1 ideals J ⊂ I with nrd(J) = p·nrd(I).
+- `neighbours(p)`: the N(p)+1 ideals J ⊂ I with nrd(J) = p·nrd(I). If α ∈ I
+  generates I at p and e_st are the matrix units mod p of O = O_R(I), the
+  neighbour for the point (v_1 : v_2) is α(v_1 e_11 + v_2 e_21)O + Ip.
+  (The first idea, I·J with J a neighbour of O, is wrong: the left order of J
+  is not O_R(I).)
 
 *Example:* over Q(√5), O has 5 neighbours at p = (2), and all of them are
 principal.
 
 **`LocalSplitting`** represents an explicit isomorphism
 O ⊗ Z_F/N ≅ M_2(Z_F/N).
-- `__call__(x)`: the 2×2 matrix of x ∈ O.
-- It is built one prime at a time: find a zero divisor mod p by a short random
-  search, lift it to p^e with Hensel's lemma, then combine the primes with the
-  Chinese remainder theorem.
+- `__call__(x)`: the 2×2 matrix of x ∈ O (or of x/d with d an integer prime
+  to N). Its entries are reduced with `N.reduce()`, as the residues in Sage's
+  `P1NFList`; so 1 can show as 12w, since 12w ≡ 1 mod (5w − 3).
+- `matrix_units()`, `lift(M)`, `level()`, `order()`
+- It is built one prime at a time: take an element whose characteristic
+  polynomial has two different roots mod p, which gives an idempotent of
+  rank 1; lift it to p^e with Newton's iteration ε ↦ 3ε² − 2ε³; complete it
+  to matrix units; then combine the primes with the Chinese remainder
+  theorem.
 
 **`QuaternionUnitGroup`** represents the finite group O^×/Z_F^× of a totally
-definite order. Its elements are found by a short-vector search in O.
-- `order()`, `list()`, `gens()`
+definite order. Its elements are found by a short-vector search in O: one
+search for each totally positive unit η modulo squares, for the elements of
+reduced norm η.
+- `order()`, `list()`, `gens()`, `index(u)`, `permutation(u)`
 - `as_permutation_group()`: lets GAP name the group, for example "A5".
 
 **`RightIdealClasses`** represents the class set Cl(O): the finitely many
@@ -162,15 +190,21 @@ prime to them. It is computed once per field and shared by all spaces.
 - `representatives()`, `cardinality()`, `left_orders()`, `unit_groups()`
 - `mass()`: the sum of 1/#Γ_i. The search for classes stops when this equals
   `eichler_mass`.
-- `find(J)`: the i and α with J = α·I_i. It compares theta series first and
-  calls `is_equivalent` only when needed.
+- `find(J)`: the i and α with J = α·I_i. It compares the narrow class of the
+  norm and the theta series of the left order first, and calls
+  `is_equivalent` only when needed.
+- `primes()`: the primes used for the neighbours: the smallest prime prime to
+  `avoid` and to the discriminant, and `narrow_class_primes(avoid)`.
 - `hecke_data(p)`: for each pair (i, j), the quaternions u ∈ I_i I_j^{-1} whose
   reduced norm generates p·nrd(I_i)/nrd(I_j), up to units. This is all T_p
   needs, for every level and weight, and it is saved after the first use.
+  *Moved to Phase 3*, where the Hecke matrices can test it.
 - `central_operator(a)`: the permutation I ↦ aI of the classes, for an ideal a
   of Z_F.
 
-*Example:* Q(√5) has 1 class; Q(√10) has 4 (Voight's book).
+*Example:* Q(√5) has 1 class; Q(√10) has 4 (Voight's book). Over Q(√85) the
+prime (3, w) swaps two pairs of the 8 classes; over Q(√10) the prime above 2
+fixes all 4 classes, because (2, √10)·O is principal.
 
 ### Layer 3: level and weight
 
@@ -297,12 +331,20 @@ commit message, and the user makes the commit.
     through a box and against the root lattice E_8.
 - **Phase 2, quaternions over Z_F:** orders, ideals, maximal orders,
   splittings, unit groups, the equivalence test, neighbours and ideal classes.
-  *Tests:*
-  - the icosian ring: 60 units, 1 class
-  - Q(√10): 4 classes
-  - the Kirschmer–Voight class-number tables
-  - a field of degree 1, checked against Sage's own code over Q (for example
-    `BrandtModule(23)`)
+  *Done.* *Tests:*
+  - the icosian ring: 60 units, the group A5, 1 class
+  - Q(√10): 4 classes, with unit groups of orders 2, 3, 4, 12 and mass 7/6
+  - the Kirschmer–Voight class-number tables: all 26 norms up to 99
+  - a field of degree 1, checked against Sage's own code over Q: unit group
+    orders against `BrandtModule(p, M).monodromy_weights()` for (11, 1),
+    (23, 1), (2, 7) and (5, 13), and theta series against Sage's maximal
+    orders
+  - *Also tested:* Q(√85) has 8 classes with mass 3; Q(√2) gives S4 and
+    Q(ζ_7)^+ with the prime above 7 gives D7; Q(√3) has units of reduced norm
+    2 + √3 and 2 classes, with the groups S4 and the dihedral group of order
+    24; the orbit sizes of A5 on P^1 at the norms 31 and 61; the splittings
+    are ring homomorphisms mod 4, mod 6 and mod (5w − 3); pickling of orders
+    and ideals.
 - **Phase 3, weight 2 in even degree:** `ProjectiveLineNF`,
   `QuaternionicModularForms`, `HilbertCuspForms` and T_n. *Tests:*
   - Q(√5): dimension 0 below norm 31, 1 at norm 31, 2 at norm 61
@@ -362,7 +404,11 @@ The code will also check itself in a debug mode:
   Voight (arXiv:2506.21981) seems to extend the definite method to more levels;
   it has not been read yet.
 - **Speed:** the short-vector searches run on lattices of rank 4n, so they get
-  slower as the degree grows. The same holds for ζ_F(−1): it takes about
+  slower as the degree grows. The class search for an Eichler order over
+  Q(√5) takes under 1 s up to level norm 1009 (18 classes), but 5 s at norm
+  1891 (36 classes), because each new neighbour is compared with many
+  classes. Phase 3 does not need these searches: it uses the classes of the
+  maximal order and the orbits on P^1. The same holds for ζ_F(−1): it takes about
   0.1 s in degree 2 to 4 and under a second in degree 5, but 74 s for the
   sextic field of discriminant 300125. Its search covers a ball much larger
   than the region of totally positive elements; a search restricted to that

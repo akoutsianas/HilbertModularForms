@@ -6,11 +6,12 @@ ideals, new subspaces, newforms and their Hecke eigenvalues. It follows the
 definite (Brandt matrix) method of Dembélé, Dembélé–Donnelly and Dembélé–Voight,
 the method behind Magma's `HilbertCuspForms`.
 
-**Status:** Phases 0 and 1 of the plan are done: the package skeleton, the
-test data, and the arithmetic of totally real fields (class groups and narrow
+**Status:** Phases 0, 1 and 2 of the plan are done: the package skeleton,
+the test data, the arithmetic of totally real fields (class groups and narrow
 class groups, totally positive units and generators, ζ_F(−1) and Eichler's
-mass formula). Spaces of Hilbert modular forms come in later phases; see
-`PLAN.md`.
+mass formula), and quaternion algebras over them (maximal and Eichler orders,
+ideals, splittings, unit groups and classes of right ideals). Spaces of
+Hilbert modular forms come in later phases; see `PLAN.md`.
 
 ## Example
 
@@ -23,6 +24,21 @@ mass formula). Spaces of Hilbert modular forms come in later phases; see
     1/60
     sage: K.eichler_mass(N=F.ideal(5*w - 3))       # level of norm 31
     8/15
+
+Quaternion orders over Q(√5) and Q(√10):
+
+    sage: from hilbert_modular_forms import definite_quaternion_algebra, maximal_order
+    sage: B = definite_quaternion_algebra(F); B
+    Quaternion Algebra (-1, -1) with base ring Number Field in w with defining polynomial x^2 - x - 1
+    sage: O = maximal_order(B)                     # the icosian ring
+    sage: O.unit_group().as_permutation_group().structure_description()
+    'A5'
+    sage: C = O.eichler_order(5*w - 3).right_ideal_classes()
+    sage: C.cardinality(), C.mass()                # mass 1/5 + 1/3 = 8/15
+    (2, 8/15)
+    sage: L.<a> = NumberField(x^2 - 10)
+    sage: maximal_order(definite_quaternion_algebra(L)).right_ideal_classes().cardinality()
+    4
 
 ## Install
 
@@ -47,6 +63,15 @@ to the code need no new install.
   a totally real field.
 - `hilbert_modular_forms/enumeration.py`: `short_vectors`, the short vectors
   of a positive definite quadratic form (with PARI's `qfminim`).
+- `hilbert_modular_forms/quaternion.py`: `definite_quaternion_algebra`,
+  `maximal_order`, and the orders and ideals `QuaternionOrderNF` and
+  `QuaternionIdealNF` (lattices of rank 4n).
+- `hilbert_modular_forms/splitting.py`: `LocalSplitting`, the isomorphism
+  O/NO ≅ M_2(Z_F/N).
+- `hilbert_modular_forms/unit_group.py`: `QuaternionUnitGroup`, the finite
+  group O^×/Z_F^×.
+- `hilbert_modular_forms/ideal_classes.py`: `RightIdealClasses`, the classes
+  of right ideals of a maximal or Eichler order.
 - `hilbert_modular_forms/tests/known_values.py`: published values that the
   tests check, each with its source.
 
