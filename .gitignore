@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Packaging
+build/
+dist/
+*.egg-info/
+
+# PyCharm settings (delete this line to keep them in git)
+.idea/

@@ -1,0 +1,350 @@
+# Plan: Hilbert modular forms in Sage
+
+This plan was approved on 23 December 2026. The research behind it is in
+[RESEARCH.md](RESEARCH.md).
+
+**Status:** Phase 0 is done. Phase 1 waits for the open point about PARI
+(see Decisions).
+
+## Decisions
+
+Answers of 23 December 2026 to the questions that came with the plan:
+
+1. **Name and place:** a stand-alone package `hilbert_modular_forms` in this
+   folder, installed into Sage with `sage -pip install -e .` and written in
+   Sage's style, so it could go into Sage later. The folder is a git
+   repository; the user makes every commit.
+2. **Order:** even degree and parallel weight 2 first (Phases 1–4). Odd degree
+   gets only p-new parts at first.
+3. **Shimura curves:** Phase 9 stays in the plan.
+4. **PARI:** "Use only python". Our code never calls PARI. **Open:** may the code
+   use Sage functions that use PARI inside? Examples are `F.ideal(2).factor()`,
+   `F.narrow_class_group()`, `F.ring_of_integers()` and `P1NFList`. If not,
+   the code must provide its own Python versions of them. Also open: whether
+   Cython is allowed in Phase 8. Both points are to be settled before Phase 1.
+
+## What the research found
+
+- **Compute on a quaternion algebra, not with q-expansions.** By
+  Jacquet–Langlands, the Hilbert cusp forms S_k(N) have the same Hecke
+  eigenvalues as certain functions on a quaternion algebra B over F. If B is
+  totally definite, everything is finite: a finite set of points, small finite
+  groups, and integer matrices. Dembélé, Dembélé–Donnelly and Dembélé–Voight use
+  this method. Magma's `HilbertCuspForms`, which produced the LMFDB tables, uses
+  it in even degree.
+- **Even degree** n = [F:Q], for example Q(√5): there is a totally definite B
+  with no ramified primes, and it gives *all* of S_k(N).
+- **Odd degree**, for example cubic fields: no such B exists. A definite B
+  ramified at a prime p ‖ N gives only the p-new part. The full space needs the
+  Shimura-curve method (group cohomology, fundamental domains), which is much
+  harder.
+- **Only cusp forms.** Jacquet–Langlands matches only cusp forms, so the main
+  object is `HilbertCuspForms`, as in Magma.
+- **What Sage lacks.** Over a number field, Sage 10.10 has quaternion algebras
+  but no maximal orders, no ideals, no ideal classes and no local splittings.
+  This is the largest part of the work, and it is written without PARI.
+
+## How the computation works: one example
+
+Take F = Q(√5), w = (1+√5)/2, and the level N = (5w − 3), a prime of norm 31.
+
+1. **B** is the quaternion algebra over F ramified only at the two real places.
+2. **O** is a maximal order of B (the icosian ring). Its unit group modulo
+   Z_F^× is A_5, of order 60. O has only one class of right ideals.
+3. **The level** enters through P^1(Z_F/N) = P^1(F_31), which has 32 points.
+   O acts on it through O/NO ≅ M_2(F_31), and the 32 points fall into 2
+   orbits, of sizes 12 and 20.
+4. **The space** is the functions on these 2 orbits, so it has dimension 2. One
+   function comes from the reduced norm (the "Eisenstein" part) and the rest
+   are cusp forms, so dim S_2(N) = 2 − 1 = 1.
+5. **T_(2)** is a 2×2 matrix that counts where the 5 = N(2)+1 neighbours of
+   each point land. Dembélé (2005) gets [[2,3],[5,0]]. Its eigenvalues are
+   5 = N(2)+1 (the Eisenstein part) and −3. The −3 is exactly a_(2) of the
+   LMFDB newform 2.2.5.1-31.2-a.
+
+In weight k ≠ (2,…,2), the functions take values in a finite-dimensional
+representation W_k instead of numbers. Steps 1–2 and the neighbour data for
+each prime are slow, but they are done **once per field** and reused for every
+level and weight. A new level needs only steps 3–5, which are mostly linear
+algebra.
+
+## Compared with Sage and Magma
+
+| Sage (classical) | Magma | This package |
+|---|---|---|
+| `CuspForms(11, 2)` | `HilbertCuspForms(F, N, k)` | `HilbertCuspForms(F, N, k)` |
+| `BrandtModule(p)` | internal | `QuaternionicModularForms(B, N, k)` |
+| `S.hecke_matrix(p)` | `HeckeOperator(S, P)` | `S.hecke_matrix(P)` |
+| `S.new_subspace()` | `NewSubspace(S)` | `S.new_subspace()` |
+| `S.newforms()` | `NewformDecomposition(S)` | `S.newforms()` |
+| `f[p]` | `HeckeEigenvalue(f, P)` | `f.hecke_eigenvalue(P)` |
+
+## The classes
+
+There are five layers, and each layer uses only the layers before it.
+
+### Layer 1: the field
+
+**`TotallyRealFieldData(F)`** represents the field F together with the
+arithmetic of Z_F that everything else needs.
+- `class_group()`, `narrow_class_group()`
+- `totally_positive_units_mod_squares()`: representatives of U^+/U^2. For
+  Q(√5) this is just 1.
+- `totally_positive_generator(I)`: a totally positive generator of I, or
+  `None`.
+- `narrow_class_primes(avoid)`: a few primes, prime to `avoid`, whose classes
+  generate Cl^+(F).
+- `zeta_minus_one()`: ζ_F(−1) by Siegel's formula, without PARI. Q(√5) gives
+  1/30 and Q(√2) gives 1/12.
+- `eichler_mass(D, N)`: Eichler's mass formula. For Q(√5) with D = N = 1 it
+  gives 1/60.
+
+### Layer 2: quaternion arithmetic over Z_F (the part Sage lacks)
+
+The function **`definite_quaternion_algebra(F, primes=[])`** returns the algebra
+ramified at all real places and at the given primes. It uses Sage's own
+`QuaternionAlgebra`.
+
+**`QuaternionOrderNF`** represents an order O of B: a subring containing Z_F
+that is a lattice of full rank. It is stored by a Z-basis of rank 4n.
+- `discriminant()`, `is_maximal()`
+- `maximal_order()`: a maximal order that contains O. It enlarges O one prime
+  at a time (the radical–idealizer method).
+- `unit_group()`, `local_splitting(N)`, `right_ideal(gens)`,
+  `left_ideal(gens)`, `right_ideal_classes()`
+- `eichler_order(N)`: the Eichler suborder of level N, used only for checks.
+- `theta_series(m)`: how many α have Tr_{F/Q} nrd(α) = 1, 2, …, m. It is a
+  quick way to show that two orders are not isomorphic.
+
+*Example:* the icosian ring has discriminant (1) and 60 units modulo Z_F^×.
+
+**`QuaternionIdealNF`** represents a fractional ideal I of B (right, left or
+two-sided). It is also stored as a Z-lattice of rank 4n.
+- `norm()`: the reduced norm nrd(I), an ideal of Z_F.
+- `left_order()`, `right_order()`, `conjugate()`, `inverse()`, and products
+  `I*J`.
+- `short_vectors(bound, ν)`: short vectors of the form
+  x ↦ Tr_{F/Q}(nrd(x)/ν), found with fpylll.
+- `is_equivalent(J)`: an α with J = αI, or `None` (Kirschmer–Voight,
+  Algorithm 6.3).
+- `neighbours(p)`: the N(p)+1 ideals J ⊂ I with nrd(J) = p·nrd(I).
+
+*Example:* over Q(√5), O has 5 neighbours at p = (2), and all of them are
+principal.
+
+**`LocalSplitting`** represents an explicit isomorphism
+O ⊗ Z_F/N ≅ M_2(Z_F/N).
+- `__call__(x)`: the 2×2 matrix of x ∈ O.
+- It is built one prime at a time: find a zero divisor mod p by a short random
+  search, lift it to p^e with Hensel's lemma, then combine the primes with the
+  Chinese remainder theorem.
+
+**`QuaternionUnitGroup`** represents the finite group O^×/Z_F^× of a totally
+definite order. Its elements are found by a short-vector search in O.
+- `order()`, `list()`, `gens()`
+- `as_permutation_group()`: lets GAP name the group, for example "A5".
+
+**`RightIdealClasses`** represents the class set Cl(O): the finitely many
+classes of right O-ideals. It keeps representatives I_1, …, I_h, their left
+orders O_i, and the groups Γ_i = O_i^×/Z_F^×. The norms of the representatives
+use only primes from `narrow_class_primes`, so one set works for every level
+prime to them. It is computed once per field and shared by all spaces.
+- `representatives()`, `cardinality()`, `left_orders()`, `unit_groups()`
+- `mass()`: the sum of 1/#Γ_i. The search for classes stops when this equals
+  `eichler_mass`.
+- `find(J)`: the i and α with J = α·I_i. It compares theta series first and
+  calls `is_equivalent` only when needed.
+- `hecke_data(p)`: for each pair (i, j), the quaternions u ∈ I_i I_j^{-1} whose
+  reduced norm generates p·nrd(I_i)/nrd(I_j), up to units. This is all T_p
+  needs, for every level and weight, and it is saved after the first use.
+- `central_operator(a)`: the permutation I ↦ aI of the classes, for an ideal a
+  of Z_F.
+
+*Example:* Q(√5) has 1 class; Q(√10) has 4 (Voight's book).
+
+### Layer 3: level and weight
+
+**`ProjectiveLineNF(N)`** represents the finite set P^1(Z_F/N). It wraps Sage's
+`P1NFList`.
+- `cardinality()`, `normalize(x, y)`, `index(x, y)`
+- `apply(M, i)`: the image of the i-th point under a 2×2 matrix M over Z_F/N.
+- `orbits(G, splitting)`: the orbits and stabilizers of a finite group of
+  quaternions.
+
+*Example:* at norm 31 there are 32 points, in 2 orbits of sizes 12 and 20.
+
+**`WeightRepresentation(F, k)`** represents
+W_k = ⊗_i Sym^{k_i−2} ⊗ det^{m_i}, with m_i = (max k − k_i)/2. This is the
+representation of B^× that carries the weight.
+- `dimension()`, which equals ∏(k_i − 1); `action(α)`; `invariants(G)`
+- `base_ring()`: Q in parallel weight 2, and otherwise a number field that
+  splits B.
+
+*Example:* k = (2, 4) gives dimension 3.
+
+### Layer 4: the engine
+
+**`QuaternionicModularForms(B, N, k)`** represents M_k^B(N), the algebraic
+modular forms on B of level N and weight k. As a vector space it is the sum of
+W_k^{Γ_x} over the classes i and the Γ_i-orbits x on P^1(Z_F/N). For F = Q and
+weight 2 it is the same as Sage's `BrandtModule`.
+- `dimension()`, `basis()`
+- `hecke_matrix(n)`: T_n for n prime to N·disc(B). T_p comes from
+  `hecke_data(p)`, and T_n from the usual Hecke recursion.
+- `trivial_character_subspace()`: the vectors fixed by every
+  `central_operator(a)`. This matters only when Cl(F) ≠ 1; otherwise forms with
+  other central characters would slip in.
+- `eisenstein_subspace()`: the functions that factor through nrd. They exist
+  only in parallel weight 2.
+- `cuspidal_subspace()`: the orthogonal complement of the Eisenstein part, for
+  the inner product weighted by 1/#Γ_x.
+- `atkin_lehner_operator(q)`: comes in Phase 6.
+
+*Example:* over Q(√5) at the level of norm 31, the dimension is 2 (1 Eisenstein
++ 1 cusp form), and T_(2) has characteristic polynomial (x − 5)(x + 3).
+
+### Layer 5: what the user sees
+
+**`HilbertCuspForms(F, N, k=2)`** is a function, like Magma's
+`HilbertCuspForms` and Sage's `CuspForms`. The weight k is either an integer
+(parallel weight) or a list (k_1, …, k_n) in the order of
+`F.real_embeddings()`. Every k_i must be ≥ 2, and all must have the same
+parity. The function chooses the method from the degree of F.
+
+**`HilbertCuspFormsAmbient`** represents S_k(N): the Hilbert cusp forms of
+weight k for Γ_0(N) with trivial character.
+- `base_field()`, `level()`, `weight()`, `dimension()`
+- `hecke_operator(n)`, `hecke_matrix(n)`, `hecke_polynomial(p)`
+- `new_subspace(p=None)`, `old_subspace(p=None)`
+- `decomposition()`: the Hecke-irreducible pieces over Q.
+- `newforms()`, and `atkin_lehner_operator(q)` (Phase 6)
+
+It talks to the engine only through a small "back end" interface. A
+Shimura-curve back end can then be added later without changing anything the
+user sees.
+
+**`HilbertCuspFormsSubspace`** represents a Hecke-stable subspace: the new part,
+the old part, or one irreducible piece.
+- `ambient()`, `dimension()`, `hecke_matrix(n)`, `is_irreducible()`,
+  `decomposition()`, `newform()`
+
+**`HilbertHeckeOperator`** represents T_n, for an ideal n of Z_F prime to N,
+acting on a given space.
+- `matrix()`, `charpoly()`, `eigenvalues()`, `index()`, and sums and products
+  of operators.
+
+**`HilbertNewform`** represents a newform up to Galois conjugacy, given by its
+Hecke eigenvalues.
+- `hecke_eigenvalue_field()`, `hecke_eigenvalue(p)`
+- `coefficient(n)`: a(n) for any ideal n, computed from the eigenvalues.
+- `level()`, `weight()`, `base_field()`, and `atkin_lehner_eigenvalue(q)`
+  (Phase 6)
+
+As in Sage's `BrandtModule`, a form here is a vector, not a q-expansion.
+Fourier coefficients are available only for newforms, because for them a(n) is
+the eigenvalue of T_n. For example, the form at norm 31 has
+a((4)) = a((2))² − N((2)) = 9 − 4 = 5.
+
+**Helper modules (no PARI).**
+- `linear_algebra.py`: `hnf` and `kernel`, which call FLINT explicitly. Sage's
+  defaults call PARI for small integer matrices.
+- `enumeration.py`: `short_vectors`, which uses fpylll. Sage's
+  `short_vector_list_up_to_length` calls PARI's `qfminim`.
+
+### How it will look
+
+```python
+sage: from hilbert_modular_forms import HilbertCuspForms
+sage: F.<w> = NumberField(x^2 - x - 1)            # Q(√5)
+sage: S = HilbertCuspForms(F, F.ideal(5*w - 3))    # level of norm 31
+sage: S.dimension()
+1
+sage: S.hecke_matrix(F.ideal(2))
+[-3]
+sage: S = HilbertCuspForms(F, F.ideal(3*w + 7))    # level of norm 61
+sage: S.dimension()
+2
+sage: S.hecke_polynomial(F.ideal(2))               # eigenvalues −1 ± √5
+x^2 + 2*x - 4
+```
+
+These are published values (Dembélé 2005, Dembélé–Voight Example 4.4, LMFDB).
+They will be the first doctests.
+
+## Phases
+
+After each phase the work stops for review: the changes are shown with a
+commit message, and the user makes the commit.
+
+- **Phase 0, skeleton:** the package, the doctest setup, and a file of test
+  data. *Done.*
+- **Phase 1, field tools:** `TotallyRealFieldData`, ζ_F(−1), the mass, and the
+  FLINT/fpylll helpers.
+  - *Tests:* ζ(−1) = 1/30 for Q(√5) and 1/12 for Q(√2); mass 1/60.
+- **Phase 2, quaternions over Z_F:** orders, ideals, maximal orders,
+  splittings, unit groups, the equivalence test, neighbours and ideal classes.
+  *Tests:*
+  - the icosian ring: 60 units, 1 class
+  - Q(√10): 4 classes
+  - the Kirschmer–Voight class-number tables
+  - a field of degree 1, checked against Sage's own code over Q (for example
+    `BrandtModule(23)`)
+- **Phase 3, weight 2 in even degree:** `ProjectiveLineNF`,
+  `QuaternionicModularForms`, `HilbertCuspForms` and T_n. *Tests:*
+  - Q(√5): dimension 0 below norm 31, 1 at norm 31, 2 at norm 61
+  - Q(√5): Magma's dimensions at N = 3, 7, 9, 11, 27, 31, 49, 61, 81, 99 (for
+    example, 99 gives 215)
+  - Q(√10): dimensions 2, 4 and 18
+  - Q(√2) at level 11: dimension 6
+- **Phase 4, newforms:** new and old subspaces, decomposition, and
+  `HilbertNewform`. *Tests:*
+  - Dembélé 2005, Table 3: every a_p with N(p) ≤ 89, at every level of norm up
+    to 100
+  - LMFDB values
+  - Q(√2) at level 11: new part 1 + 5, and the rational form has eigenvalues
+    −2, −2, −1, 7 at the primes of norm 7, 17, 23, 31
+- **Phase 5, higher and non-parallel weight:** `WeightRepresentation`.
+  - *Tests:* Q(√5) in weight (2,4): dimensions 1, 3 and 74 at levels of norm
+    11, 59 and 900.
+- **Phase 6, bad primes:** the Atkin–Lehner operators W_q, the operators U_p,
+  and a_p for p | N.
+  - *Tests:* LMFDB signs and a_p (for 31.1-a: sign +1 and a_p = −1).
+- **Phase 7, odd degree (p-new parts):** B ramified at a prime p ‖ N. *Tests:*
+  - Q(ζ_7)^+ at level 3: new dimension 1, with eigenvalues −5, −4, 1, 1, 1 at
+    the primes of norm 7, 8, 13, 13, 13
+  - a field of degree 1, checked against `BrandtModule(11)`
+- **Phase 8, speed:** faster code for the P^1 orbits and the Hecke loops
+  (Cython only if Decision 4 allows it), and saving the per-field data to disk.
+- **Phase 9, Shimura curves:** full spaces in odd degree.
+  - *Tests:* the examples of Greenberg–Voight and Voight (cubic fields of
+    discriminant 1101 and 2057).
+
+The test values are collected, with their sources, in
+`hilbert_modular_forms/tests/known_values.py`. Each one is checked again
+against its source before a doctest uses it.
+
+The code will also check itself in a debug mode:
+- In weight 2, each column of T_p adds up to N(p)+1.
+- The mass of the classes matches Eichler's formula.
+- The orbit sizes add up to #P^1.
+
+## Limits and open points
+
+- **Scope:** only Γ_0(N), trivial character, and weights with all k_i ≥ 2 of
+  the same parity. There are no Eisenstein series (so no full M_k) and no
+  weight 1.
+- **Testing:** raw Hecke matrices depend on choices, such as the splitting and
+  the order of the orbits. The sources also use different conventions: some
+  have rows and some columns adding up to N(p)+1, and for right ideals the
+  correct set is I_i I_j^{-1}. So the tests compare characteristic polynomials
+  and eigenvalues, never raw matrices.
+- **Bad primes:** the research did not find how Magma computes Atkin–Lehner and
+  U_p in this method. Phase 6 works it out: W_q sends a pair (class, point of
+  P^1) to another pair, through the ideals of norm q. The result is tested
+  against the LMFDB.
+- **Odd degree:** until Phase 9, levels with no prime p ‖ N are out of reach,
+  for example N = (1) over a cubic field. A 2025 paper by Hein, Tornaria and
+  Voight (arXiv:2506.21981) seems to extend the definite method to more levels;
+  it has not been read yet.
+- **Speed:** the short-vector searches run on lattices of rank 4n, so they get
+  slower as the degree grows.

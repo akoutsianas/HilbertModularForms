@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hilbert_modular_forms"
+dynamic = ["version"]
+description = "Hilbert modular forms over totally real number fields, for SageMath"
+readme = "README.md"
+requires-python = ">=3.11"
+# SageMath itself is required, but it is not a dependency that pip can install.
+dependencies = []
+
+[tool.setuptools.dynamic]
+version = {attr = "hilbert_modular_forms.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["hilbert_modular_forms*"]
