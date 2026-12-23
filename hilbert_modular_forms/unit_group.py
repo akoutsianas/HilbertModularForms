@@ -139,9 +139,7 @@ class QuaternionUnitGroup(SageObject):
         elements = [one]
         index = {_projective_key(one): 0}
         for eta in C.field_data.totally_positive_units_mod_squares():
-            for value, u in O.short_vectors(n, eta):
-                if value != n:
-                    continue
+            for u in O._elements_of_value(n, eta):
                 key = _projective_key(u)
                 if key not in index:
                     index[key] = len(elements)

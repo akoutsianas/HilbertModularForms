@@ -77,7 +77,7 @@ from sage.rings.rational_field import QQ
 from sage.structure.sage_object import SageObject
 from sage.structure.unique_representation import UniqueRepresentation
 
-from hilbert_modular_forms.enumeration import short_vectors
+from hilbert_modular_forms.enumeration import short_vector_matrix, short_vectors
 from hilbert_modular_forms.field import TotallyRealFieldData
 
 
@@ -1334,14 +1334,146 @@ class QuaternionLatticeNF(SageObject):
             ...
             ValueError: nu must be totally positive
         """
+        found = short_vectors(self._gram_matrix(self._check_nu(nu)), bound)
+        elements = self._elements([v for _, v in found])
+        return [(value, x) for (value, _), x in zip(found, elements)]
+
+    def _check_nu(self, nu):
+        r"""
+        Return ``nu`` as an element of `F`, after checking that the algebra is
+        totally definite and that ``nu`` is totally positive.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import maximal_order
+            sage: x = polygen(QQ, 'x')
+            sage: O = maximal_order(QuaternionAlgebra(NumberField(x - 1, 'a'), -1, -11))
+            sage: O._check_nu(3)
+            3
+            sage: O._check_nu(-3)
+            Traceback (most recent call last):
+            ...
+            ValueError: nu must be totally positive
+        """
         self._check_definite()
         C = self._coordinates
         nu = C.field(nu)
         if not C.field_data.is_totally_positive(nu):
             raise ValueError("nu must be totally positive")
-        H = self._basis_matrix
-        return [(value, C.element(v * H))
-                for value, v in short_vectors(self._gram_matrix(nu), bound)]
+        return nu
+
+    def _elements(self, vectors):
+        r"""
+        Return the elements of `B` with the given coordinate vectors in the
+        `\ZZ`-basis of ``self``.
+
+        The vectors are converted with one matrix product, which is much
+        faster than one product for each vector.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import maximal_order
+            sage: x = polygen(QQ, 'x')
+            sage: O = maximal_order(QuaternionAlgebra(NumberField(x - 1, 'a'), -1, -11))
+            sage: O._elements([[1, 0, 0, 0], [0, 1, 0, 0]]) == list(O.basis()[:2])
+            True
+            sage: O._elements([])
+            []
+        """
+        if not vectors:
+            return []
+        C = self._coordinates
+        rows = (matrix(QQ, vectors) * self._basis_matrix).rows()
+        return [C.element(row) for row in rows]
+
+    def _vectors_of_norm(self, nu):
+        r"""
+        Return the coordinate vectors, in the `\ZZ`-basis of ``self``, of
+        the elements `x` with `\mathrm{nrd}(x) = \nu`, up to sign.
+
+        Such `x` have `\mathrm{Tr}_{F/\QQ}(\mathrm{nrd}(x)\,g^s/\nu) =
+        \mathrm{Tr}_{F/\QQ}(g^s)` for `s = 0, \ldots, n - 1`, where `g`
+        generates `F`, and these conditions characterize them. The first one
+        bounds the search; the others are checked for all vectors at once.
+
+        INPUT:
+
+        - ``nu`` -- a totally positive element of `F`
+
+        OUTPUT:
+
+        A list of tuples of integers, each with a positive first nonzero
+        entry.
+
+        EXAMPLES:
+
+        The icosian ring has 600 elements of reduced norm 3, up to sign: 120
+        for each of the `N(3) + 1 = 10` neighbours at `(3)`::
+
+            sage: from hilbert_modular_forms import maximal_order
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: O = maximal_order(QuaternionAlgebra(F, -1, -1))
+            sage: vectors = O._vectors_of_norm(3); len(vectors)
+            600
+            sage: all(y.reduced_norm() == 3 for y in O._elements(vectors[:10]))
+            True
+        """
+        nu = self._check_nu(nu)
+        C = self._coordinates
+        n = C.n
+        g = C.field.gen()
+        V, values = short_vector_matrix(self._gram_matrix(nu), n)
+        V = V.matrix_from_columns([m for m, t in enumerate(values) if t == n])
+        for s in range(1, n):
+            if V.ncols() == 0:
+                break
+            G = self._gram_matrix(nu / g ** s)
+            values = [sum(r) for r in V.change_ring(QQ).elementwise_product(G * V).columns()]
+            trace = (g ** s).trace()
+            V = V.matrix_from_columns([m for m, t in enumerate(values) if t == trace])
+        result = []
+        for column in V.columns():
+            v = tuple(int(c) for c in column)
+            if next(c for c in v if c) < 0:
+                v = tuple(-c for c in v)
+            result.append(v)
+        return result
+
+    def _elements_of_value(self, value, nu=1, limit=None):
+        r"""
+        Return the elements `x` of ``self``, up to sign, with
+        `\mathrm{Tr}_{F/\QQ}(\mathrm{nrd}(x)/\nu)` equal to ``value``.
+
+        This is :meth:`short_vectors` with the other values left out before
+        the vectors are converted to elements of `B`, which saves time.
+
+        INPUT:
+
+        - ``value`` -- a rational number
+        - ``nu`` -- (default: 1) a totally positive element of `F`
+        - ``limit`` -- (default: ``None``) if given, return at most this
+          many elements
+
+        EXAMPLES:
+
+        In the icosian ring, the value 2 with `\nu = 1` gives the 120 units,
+        and with `\nu = 2` the 600 elements of reduced norm 2, up to sign::
+
+            sage: from hilbert_modular_forms import maximal_order
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: O = maximal_order(QuaternionAlgebra(F, -1, -1))
+            sage: len(O._elements_of_value(2)), len(O._elements_of_value(2, nu=2))
+            (60, 300)
+            sage: len(O._elements_of_value(2, limit=1))
+            1
+        """
+        found = [v for t, v in short_vectors(self._gram_matrix(self._check_nu(nu)), value)
+                 if t == value]
+        if limit is not None:
+            found = found[:limit]
+        return self._elements(found)
 
 
 # ----------------------------------------------------------------------------
@@ -1878,12 +2010,11 @@ class QuaternionOrderNF(QuaternionLatticeNF):
             sage: QuaternionAlgebra(QQ, -1, -11).maximal_order().unit_ideal().theta_series(4)
             1 + 4*q + 4*q^2 + 8*q^3 + O(q^4)
         """
-        self._check_definite()
         R = PowerSeriesRing(ZZ, 'q')
         coefficients = [0] * (m + 1)
         if m >= 0:
             coefficients[0] = 1
-        for value, _ in self.short_vectors(m):
+        for value, _ in short_vectors(self._gram_matrix(self._check_nu(1)), m):
             coefficients[ZZ(value)] += 2
         return R(coefficients).add_bigoh(m + 1)
 
@@ -2121,9 +2252,9 @@ class QuaternionIdealNF(QuaternionLatticeNF):
         L = J * self.inverse()
         n = C.n
         for eta in K.totally_positive_units_mod_squares():
-            for value, alpha in L.short_vectors(n, nu * eta):
-                if value == n:
-                    return alpha
+            found = L._elements_of_value(n, nu * eta, limit=1)
+            if found:
+                return found[0]
         return None
 
     def _local_generator(self, P):

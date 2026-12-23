@@ -296,7 +296,9 @@ DIMENSIONS = [
     Dimension('Q(sqrt10)', ('3',), 9, 2, 18, new_dimension=10,
               old_parts=((2, 4),), source=MAGMA,
               note="the old part is S_2(1), four times; the primes above 3 "
-                   "have no newforms"),
+                   "have no newforms. The 18 include 4 new forms whose "
+                   "central character is the nontrivial character of the "
+                   "class group (computed in phase 3)"),
     # Odd degree: only new parts are known
     Dimension('Q(zeta7)+', ('3',), 27, 2, None, new_dimension=1,
               algebra="definite, ramified at 3 and at the 3 real places",
@@ -304,7 +306,9 @@ DIMENSIONS = [
     Dimension('Q(sqrt65)', ('5', 'w + 2'), 5, 2, None, new_dimension=10,
               newform_dimensions=(2, 2, 3, 3),
               source=VOIGHT_ANTS_IX + ", Example 2",
-              note="the definite and the indefinite method agree"),
+              note="the definite and the indefinite method agree. The 10 "
+                   "count all central characters; 4 of them have trivial "
+                   "central character (computed in phase 3)"),
     Dimension('cubic 2057', ('1',), 1, 2, 2, source=VOIGHT_ANTS_IX,
               note="needs the indefinite method (odd degree)"),
 ]

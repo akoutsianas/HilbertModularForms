@@ -13,9 +13,17 @@ which Magma also uses. The file ``PLAN.md`` describes the classes and the
 phases of the work.
 
 At the moment the package contains the test data (phase 0 of the plan), the
-arithmetic of totally real fields (phase 1) and quaternion orders and ideals
-over them (phase 2):
+arithmetic of totally real fields (phase 1), quaternion orders and ideals
+over them (phase 2), and Hilbert cusp forms of parallel weight 2 over fields
+of even degree, with their Hecke operators (phase 3):
 
+- :func:`~hilbert_modular_forms.hilbert_cusp_forms.HilbertCuspForms`: the
+  space `S_2(\mathfrak N)`, with
+  :class:`~hilbert_modular_forms.hilbert_cusp_forms.HilbertHeckeOperator`;
+- :class:`~hilbert_modular_forms.quaternionic_forms.QuaternionicModularForms`:
+  the quaternionic modular forms that the cusp forms are computed from;
+- :class:`~hilbert_modular_forms.projective_line.ProjectiveLineNF`: the
+  projective line over `\ZZ_F/\mathfrak N`;
 - :class:`~hilbert_modular_forms.field.TotallyRealFieldData`: signs and total
   positivity, class groups and narrow class groups, totally positive units and
   generators, `\zeta_F(-1)` and Eichler's mass formula;
@@ -53,6 +61,14 @@ modulo `\ZZ_F^\times` and a single class of right ideals::
     sage: O.unit_group().order(), O.right_ideal_classes().cardinality()
     (60, 1)
 
+The first Hilbert cusp form over `\QQ(\sqrt 5)` has level `(5w - 3)`, of
+norm 31, and its Hecke eigenvalue at `(2)` is `-3`::
+
+    sage: from hilbert_modular_forms import HilbertCuspForms
+    sage: S = HilbertCuspForms(F, 5*w - 3)
+    sage: S.dimension(), S.hecke_matrix(2)
+    (1, [-3])
+
 TESTS:
 
 Importing the package does not import Sage, so the test data can be used
@@ -89,6 +105,11 @@ _LAZY_IMPORTS = {
     "LocalSplitting": "hilbert_modular_forms.splitting",
     "QuaternionUnitGroup": "hilbert_modular_forms.unit_group",
     "RightIdealClasses": "hilbert_modular_forms.ideal_classes",
+    "ProjectiveLineNF": "hilbert_modular_forms.projective_line",
+    "QuaternionicModularForms": "hilbert_modular_forms.quaternionic_forms",
+    "HilbertCuspForms": "hilbert_modular_forms.hilbert_cusp_forms",
+    "HilbertCuspFormsAmbient": "hilbert_modular_forms.hilbert_cusp_forms",
+    "HilbertHeckeOperator": "hilbert_modular_forms.hilbert_cusp_forms",
 }
 
 __all__ = sorted(_LAZY_IMPORTS)

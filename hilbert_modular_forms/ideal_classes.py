@@ -44,8 +44,11 @@ REFERENCES:
 
 from collections import deque
 
+from sage.matrix.constructor import matrix
+from sage.rings.integer_ring import ZZ
 from sage.rings.rational_field import QQ
 from sage.structure.sage_object import SageObject
+
 
 
 class RightIdealClasses(SageObject):
@@ -612,3 +615,261 @@ class RightIdealClasses(SageObject):
         F = self._field_data.field()
         a = F.ideal(a)
         return tuple(self.find(I * a)[0] for I in self._representatives)
+
+    def hecke_data(self, P):
+        r"""
+        Return the `P`-neighbours of the representatives, as elements of
+        `B`: for each class `i`, the pairs `(j, \alpha)` such that
+        `\alpha I_j` is a `P`-neighbour of `I_i`.
+
+        This is all the definite method needs for the Hecke operator `T_P`,
+        at every level coprime to `P`. It is computed once for each prime.
+
+        INPUT:
+
+        - ``P`` -- a prime ideal of `\ZZ_F` coprime to the discriminant of
+          the order
+
+        OUTPUT:
+
+        A tuple whose entry `i` is a tuple of `N(P) + 1` pairs
+        `(j, \alpha)`, one for each `P`-neighbour `J` of `I_i`, with
+        `J = \alpha I_j`.
+
+        ALGORITHM:
+
+        A right ideal `\alpha I_j` is a `P`-neighbour of `I_i` exactly when
+        `\alpha \in I_i I_j^{-1}` and `\mathrm{nrd}(\alpha)` generates
+        `P\,\mathrm{nrd}(I_i)/\mathrm{nrd}(I_j)`, and `\alpha` is unique up
+        to right multiplication by `\mathcal O_j^\times`. As in
+        :meth:`~hilbert_modular_forms.quaternion.QuaternionIdealNF.is_equivalent`,
+        these `\alpha` are short vectors of `I_i I_j^{-1}`; one of each
+        coset `\alpha\,\mathcal O_j^\times` is kept
+        (:meth:`_neighbour_elements`).
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt 5)` there is a single class, so all 5 neighbours
+        at the prime `(2)` come back to it, through elements of reduced
+        norm 2::
+
+            sage: from hilbert_modular_forms import maximal_order
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: O = maximal_order(QuaternionAlgebra(F, -1, -1))
+            sage: C = O.right_ideal_classes()
+            sage: data = C.hecke_data(F.ideal(2))
+            sage: len(data), len(data[0])
+            (1, 5)
+            sage: all(j == 0 and alpha.reduced_norm() == 2 for j, alpha in data[0])
+            True
+
+        The ideals `\alpha I_j` are the neighbours that
+        :meth:`~hilbert_modular_forms.quaternion.QuaternionIdealNF.neighbours`
+        finds. Over `\QQ(\sqrt{10})`, at a prime above 3::
+
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: C = maximal_order(QuaternionAlgebra(F, -1, -1)).right_ideal_classes()
+            sage: P = F.ideal(3, a + 1)
+            sage: data = C.hecke_data(P)
+            sage: all(set(alpha * C[j] for j, alpha in data[i]) == set(C[i].neighbours(P))
+            ....:     for i in range(4))
+            True
+
+        TESTS::
+
+            sage: C.hecke_data(F.ideal(3))
+            Traceback (most recent call last):
+            ...
+            ValueError: Fractional ideal (3) is not a prime ideal
+        """
+        K = self._field_data
+        F = K.field()
+        P = F.ideal(P)
+        if not P.is_prime():
+            raise ValueError(f"{P} is not a prime ideal")
+        if not P.is_coprime(self._order.discriminant()):
+            raise ValueError("the prime must be coprime to the discriminant "
+                             "of the order")
+        data = self.__dict__.setdefault('_hecke_data', {})
+        if P in data:
+            return data[P]
+        inverses = [I.inverse() for I in self._representatives]
+        result = []
+        for I in self._representatives:
+            pairs = []
+            for j, J in enumerate(self._representatives):
+                nu = K.totally_positive_generator(P * I.norm() / J.norm())
+                if nu is not None:
+                    L = I * inverses[j]
+                    pairs.extend((j, alpha) for alpha in self._neighbour_elements(L, nu, j))
+            if len(pairs) != P.norm() + 1:
+                raise RuntimeError(f"found {len(pairs)} neighbours instead of "
+                                   f"{P.norm() + 1}")
+            result.append(tuple(pairs))
+        data[P] = tuple(result)
+        return data[P]
+
+    def _unit_actions(self, j):
+        r"""
+        Return the right actions of the units of `\mathcal O_j` that
+        :meth:`_neighbour_elements` uses.
+
+        OUTPUT:
+
+        A list of triples `(e, k, R)`, one for each `u \in \Gamma_j` and each
+        representative `\eta_e` of the totally positive units modulo squares.
+        Here `\eta_e\,\mathrm{nrd}(u) = \eta_k s^2` with a unit `s`, and `R` is
+        the matrix of right multiplication by `u/s` on the coordinates in
+        `B`. It maps the elements of reduced norm `\nu\eta_e` to those of
+        reduced norm `\nu\eta_k`.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import maximal_order
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 3)
+            sage: C = maximal_order(QuaternionAlgebra(F, -1, -1)).right_ideal_classes()
+            sage: actions = C._unit_actions(0)
+            sage: len(actions), C._unit_groups[0].order()
+            (48, 24)
+            sage: sorted(set((e, k) for e, k, _ in actions))
+            [(0, 0), (0, 1), (1, 0), (1, 1)]
+        """
+        cache = self.__dict__.setdefault('_unit_action_cache', {})
+        if j in cache:
+            return cache[j]
+        K = self._field_data
+        etas = K.totally_positive_units_mod_squares()
+        products = K._totally_positive_unit_products()
+        C = self._order._coordinates
+        actions = []
+        for u in self._unit_groups[j]:
+            m = etas.index(u.reduced_norm())
+            for e in range(len(etas)):
+                k, s = products[e, m]
+                actions.append((e, k, C.right_matrix(C.vector(u / s))))
+        cache[j] = actions
+        return actions
+
+    def _neighbour_elements(self, L, nu, j):
+        r"""
+        Return representatives of the elements `\alpha \in L` with
+        `\mathrm{nrd}(\alpha) = \nu\eta`, for the totally positive units
+        `\eta` modulo squares, up to right multiplication by
+        `\mathcal O_j^\times`.
+
+        INPUT:
+
+        - ``L`` -- a lattice whose right order contains `\mathcal O_j`
+        - ``nu`` -- a totally positive element of `F`
+        - ``j`` -- the number of a class
+
+        ALGORITHM:
+
+        The elements are found as coordinate vectors in the `\ZZ`-basis of
+        `L` (:meth:`~hilbert_modular_forms.quaternion.QuaternionLatticeNF._vectors_of_norm`).
+        A unit `u \in \Gamma_j` maps `\alpha` with
+        `\mathrm{nrd}(\alpha) = \nu\eta` to `\alpha u \varepsilon^{-1}`,
+        where `\varepsilon \in \ZZ_F^\times` makes the reduced norm equal to
+        `\nu\eta'` for a representative `\eta'`; on the coordinates this is
+        an integer matrix. The orbits are followed on the coordinates, and
+        only one element of each orbit is turned into an element of `B`.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import maximal_order
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: O = maximal_order(QuaternionAlgebra(F, -1, -1))
+            sage: C = O.right_ideal_classes()
+            sage: alphas = C._neighbour_elements(O, 3, 0)
+            sage: len(alphas), all(y.reduced_norm() == 3 for y in alphas)
+            (10, True)
+        """
+        etas = self._field_data.totally_positive_units_mod_squares()
+        H = L.basis_matrix()
+        H_inverse = L._inverse_basis_matrix()
+        d = H.nrows()
+        actions = [(e, k, [[int(c) for c in row] for row in (H * R * H_inverse).rows()])
+                   for e, k, R in self._unit_actions(j)]
+        covered = set()
+        chosen = []
+        for e, eta in enumerate(etas):
+            for v in L._vectors_of_norm(nu * eta):
+                if (e, v) in covered:
+                    continue
+                chosen.append(v)
+                for e1, e2, R in actions:
+                    if e1 != e:
+                        continue
+                    image = [sum(v[k] * R[k][t] for k in range(d)) for t in range(d)]
+                    if next(c for c in image if c) < 0:
+                        image = [-c for c in image]
+                    covered.add((e2, tuple(image)))
+        return L._elements(chosen)
+
+    def brandt_matrix(self, P):
+        r"""
+        Return the Brandt matrix of the prime ``P``: its entry `(i, j)` is
+        the number of `P`-neighbours of `I_i` in the class of `I_j`.
+
+        Each row adds up to `N(P) + 1`. On the functions on the classes,
+        written as row vectors of values, the Hecke operator `T_P` acts by
+        the transpose of this matrix. Sage's ``BrandtModule`` uses this
+        matrix itself, for the action on formal sums of classes.
+
+        INPUT:
+
+        - ``P`` -- a prime ideal of `\ZZ_F` coprime to the discriminant of
+          the order
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt{10})` the prime `P = (2, \sqrt{10})` is not
+        narrowly principal. The two functions that depend only on the narrow
+        class of the reduced norm give the eigenvalues `N(P) + 1 = 3` and
+        `-3`, and the factor `x^2 - 2` belongs to the two Hilbert cusp forms
+        of level 1. The test data have the same characteristic polynomial::
+
+            sage: from hilbert_modular_forms import maximal_order
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: C = maximal_order(QuaternionAlgebra(F, -1, -1)).right_ideal_classes()
+            sage: T = C.brandt_matrix(F.ideal(2, a))
+            sage: [sum(row) for row in T]
+            [3, 3, 3, 3]
+            sage: T.charpoly().factor()
+            (x - 3) * (x + 3) * (x^2 - 2)
+            sage: from hilbert_modular_forms.tests.known_values import BRANDT_MATRICES
+            sage: b = [b for b in BRANDT_MATRICES if b.field == 'Q(sqrt10)'][0]
+            sage: T.charpoly() == matrix(QQ, b.matrix).charpoly()
+            True
+
+        At a prime above 3 the eigenvalues of the cusp forms are again
+        `\pm\sqrt 2`::
+
+            sage: C.brandt_matrix(F.ideal(3, a + 1)).charpoly().factor()
+            (x - 4) * (x + 4) * (x^2 - 2)
+
+        Over `\QQ`, as a field of degree 1, it has the characteristic
+        polynomial of Sage's Brandt matrices::
+
+            sage: Q = NumberField(x - 1, 'b')
+            sage: for p, M, q in [(11, 1, 2), (23, 1, 3), (2, 7, 5), (5, 13, 3)]:
+            ....:     B = QuaternionAlgebra(Q, *QuaternionAlgebra(p).invariants())
+            ....:     C = maximal_order(B).eichler_order(M).right_ideal_classes()
+            ....:     T = C.brandt_matrix(q)
+            ....:     print(p, M, q, T.charpoly() == BrandtModule(p, M).hecke_matrix(q).charpoly())
+            11 1 2 True
+            23 1 3 True
+            2 7 5 True
+            5 13 3 True
+        """
+        h = self.cardinality()
+        T = matrix(ZZ, h, h)
+        for i, pairs in enumerate(self.hecke_data(P)):
+            for j, _ in pairs:
+                T[i, j] += 1
+        T.set_immutable()
+        return T

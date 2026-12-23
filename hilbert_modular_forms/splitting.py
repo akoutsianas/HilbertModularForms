@@ -61,6 +61,8 @@ from sage.rings.integer_ring import ZZ
 from sage.rings.polynomial.polynomial_ring_constructor import PolynomialRing
 from sage.structure.sage_object import SageObject
 
+from hilbert_modular_forms.projective_line import _IdealReduction
+
 
 class _Reduction:
     r"""
@@ -349,6 +351,7 @@ class LocalSplitting(SageObject):
                              "of the order")
         self._order = O
         self._level = N
+        self._reduce = _IdealReduction(N)
         factors = list(N.factor())
         if not factors:
             one, zero = O.algebra().one(), O.algebra().zero()
@@ -470,7 +473,7 @@ class LocalSplitting(SageObject):
             scale = ZZ(d).inverse_mod(m)
             x = d * x
         e = self._units
-        entries = [N.reduce(scale * (e[0][s] * x * e[t][0]).reduced_trace())
+        entries = [self._reduce(scale * (e[0][s] * x * e[t][0]).reduced_trace())
                    for s in range(2) for t in range(2)]
         M = matrix(F, 2, 2, entries)
         M.set_immutable()

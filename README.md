@@ -6,14 +6,42 @@ ideals, new subspaces, newforms and their Hecke eigenvalues. It follows the
 definite (Brandt matrix) method of Dembélé, Dembélé–Donnelly and Dembélé–Voight,
 the method behind Magma's `HilbertCuspForms`.
 
-**Status:** Phases 0, 1 and 2 of the plan are done: the package skeleton,
-the test data, the arithmetic of totally real fields (class groups and narrow
+**Status:** Phases 0 to 3 of the plan are done: the package skeleton, the
+test data, the arithmetic of totally real fields (class groups and narrow
 class groups, totally positive units and generators, ζ_F(−1) and Eichler's
-mass formula), and quaternion algebras over them (maximal and Eichler orders,
-ideals, splittings, unit groups and classes of right ideals). Spaces of
-Hilbert modular forms come in later phases; see `PLAN.md`.
+mass formula), quaternion algebras over them (maximal and Eichler orders,
+ideals, splittings, unit groups and classes of right ideals), and the spaces
+S_2(N) of Hilbert cusp forms of parallel weight 2 over fields of even degree,
+with their Hecke operators T_n. New subspaces and newforms come next (Phase
+4); see `PLAN.md`.
 
-## Example
+## Example: Hilbert cusp forms
+
+    sage: from hilbert_modular_forms import HilbertCuspForms
+    sage: F.<w> = NumberField(x^2 - x - 1)        # Q(√5)
+    sage: S = HilbertCuspForms(F, 5*w - 3)          # level of norm 31
+    sage: S.dimension()
+    1
+    sage: S.hecke_matrix(2)
+    [-3]
+    sage: S = HilbertCuspForms(F, 3*w + 7)          # level of norm 61
+    sage: S.hecke_polynomial(2)                     # eigenvalues −1 ± √5
+    x^2 + 2*x - 4
+    sage: HilbertCuspForms(F, 99).dimension()       # as in Magma
+    215
+
+When the class group of F is not trivial, the space also contains forms
+whose central character is a nontrivial character of the class group, as in
+Magma and the LMFDB. The option `trivial_central_character=True` leaves them
+out:
+
+    sage: L.<a> = NumberField(x^2 - 10)
+    sage: HilbertCuspForms(L, 3).dimension()
+    18
+    sage: HilbertCuspForms(L, 3, trivial_central_character=True).dimension()
+    14
+
+## Example: the field and the quaternions
 
     sage: from hilbert_modular_forms import TotallyRealFieldData
     sage: F.<w> = NumberField(x^2 - x - 1)        # Q(√5)
@@ -71,7 +99,15 @@ to the code need no new install.
 - `hilbert_modular_forms/unit_group.py`: `QuaternionUnitGroup`, the finite
   group O^×/Z_F^×.
 - `hilbert_modular_forms/ideal_classes.py`: `RightIdealClasses`, the classes
-  of right ideals of a maximal or Eichler order.
+  of right ideals of a maximal or Eichler order, with their neighbours and
+  Brandt matrices.
+- `hilbert_modular_forms/projective_line.py`: `ProjectiveLineNF`, the
+  projective line over Z_F/N.
+- `hilbert_modular_forms/quaternionic_forms.py`: `QuaternionicModularForms`,
+  the functions on a totally definite quaternion algebra from which the cusp
+  forms are computed, with their Hecke operators.
+- `hilbert_modular_forms/hilbert_cusp_forms.py`: `HilbertCuspForms`, the
+  spaces of Hilbert cusp forms, and `HilbertHeckeOperator`.
 - `hilbert_modular_forms/tests/known_values.py`: published values that the
   tests check, each with its source.
 

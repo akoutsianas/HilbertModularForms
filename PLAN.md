@@ -3,8 +3,7 @@
 This plan was approved on 23 December 2026. The research behind it is in
 [RESEARCH.md](RESEARCH.md).
 
-**Status:** Phases 0, 1 and 2 are done. Phase 3 (weight 2 in even degree) is
-next.
+**Status:** Phases 0, 1, 2 and 3 are done. Phase 4 (newforms) is next.
 
 ## Decisions
 
@@ -26,6 +25,20 @@ Answers of 23 December 2026 to the questions that came with the plan:
    ζ_F(−1) comes from Siegel's exact formula, and PARI's numerical `lfun`
    only checks it in the tests. **Still open:** whether Cython is allowed in
    Phase 8.
+
+## Findings during the work
+
+- **Central characters (Phase 3).** When the class group of F is not
+  trivial, a form for Γ_0(N) with trivial nebentypus can have a nontrivial
+  central character: a character of the class group. Magma's
+  `HilbertCuspForms` and the LMFDB count these forms too. For example, over
+  Q(√10) at the level (3) the dimension is 18, the value in Magma and the
+  LMFDB, but only 14 forms have trivial central character; over Q(√65) the
+  new part at the prime level (5, w + 2) has dimension 10, as in Voight's
+  ANTS IX paper, but only 4 with trivial central character. So
+  `HilbertCuspForms` counts all central characters, like Magma, and the
+  option `trivial_central_character=True` keeps only the forms with trivial
+  central character. The plan first said the opposite (Layer 4 below).
 
 ## What the research found
 
@@ -166,8 +179,10 @@ principal.
 **`LocalSplitting`** represents an explicit isomorphism
 O ⊗ Z_F/N ≅ M_2(Z_F/N).
 - `__call__(x)`: the 2×2 matrix of x ∈ O (or of x/d with d an integer prime
-  to N). Its entries are reduced with `N.reduce()`, as the residues in Sage's
-  `P1NFList`; so 1 can show as 12w, since 12w ≡ 1 mod (5w − 3).
+  to N). Its entries are the residues that `N.reduce()` gives, as in Sage's
+  `P1NFList`; so 1 can show as 12w, since 12w ≡ 1 mod (5w − 3). (Since
+  Phase 3 they are computed with a Hermite form of N that is made only once,
+  which is much faster than `N.reduce()`.)
 - `matrix_units()`, `lift(M)`, `level()`, `order()`
 - It is built one prime at a time: take an element whose characteristic
   polynomial has two different roots mod p, which gives an idempotent of
@@ -198,7 +213,8 @@ prime to them. It is computed once per field and shared by all spaces.
 - `hecke_data(p)`: for each pair (i, j), the quaternions u ∈ I_i I_j^{-1} whose
   reduced norm generates p·nrd(I_i)/nrd(I_j), up to units. This is all T_p
   needs, for every level and weight, and it is saved after the first use.
-  *Moved to Phase 3*, where the Hecke matrices can test it.
+  *Done in Phase 3*, with `brandt_matrix(p)`: the numbers of p-neighbours
+  of each class in each class. Over Q these are Sage's Brandt matrices.
 - `central_operator(a)`: the permutation I ↦ aI of the classes, for an ideal a
   of Z_F.
 
@@ -208,14 +224,20 @@ fixes all 4 classes, because (2, √10)·O is principal.
 
 ### Layer 3: level and weight
 
-**`ProjectiveLineNF(N)`** represents the finite set P^1(Z_F/N). It wraps Sage's
-`P1NFList`.
-- `cardinality()`, `normalize(x, y)`, `index(x, y)`
-- `apply(M, i)`: the image of the i-th point under a 2×2 matrix M over Z_F/N.
-- `orbits(G, splitting)`: the orbits and stabilizers of a finite group of
-  quaternions.
+**`ProjectiveLineNF(N)`** represents the finite set P^1(Z_F/N). *Done in
+Phase 3.* It does not wrap Sage's `P1NFList`, which is too slow: at the level
+(99) over Q(√5), with 12960 points, it takes 34 s to build and 4 ms for each
+`index`. Instead it works one prime power at a time and joins them with the
+Chinese remainder theorem; at each prime power the points are (x : 1) and
+(1 : y) with y in P, and the residues are integer vectors reduced by a
+Hermite form.
+- `cardinality()`, `normalize(x, y)`, `index(x, y)`, `list()`, `p[i]`
+- `apply(M, i)` and `permutation(M)`: the images of points under a 2×2
+  matrix M over Z_F.
+- `orbits(matrices)`: the orbits of the group that the matrices generate.
 
 *Example:* at norm 31 there are 32 points, in 2 orbits of sizes 12 and 20.
+At (99) the orbits take about 0.1 s.
 
 **`WeightRepresentation(F, k)`** represents
 W_k = ⊗_i Sym^{k_i−2} ⊗ det^{m_i}, with m_i = (max k − k_i)/2. This is the
@@ -232,38 +254,49 @@ representation of B^× that carries the weight.
 modular forms on B of level N and weight k. As a vector space it is the sum of
 W_k^{Γ_x} over the classes i and the Γ_i-orbits x on P^1(Z_F/N). For F = Q and
 weight 2 it is the same as Sage's `BrandtModule`.
-- `dimension()`, `basis()`
-- `hecke_matrix(n)`: T_n for n prime to N·disc(B). T_p comes from
-  `hecke_data(p)`, and T_n from the usual Hecke recursion.
+- `dimension()`, `basis()`, `points()`, `stabilizer_orders()`,
+  `inner_product_matrix()`
+- `hecke_matrix(n)`: T_n for n prime to N·disc(B), with rational entries,
+  acting on the right on the row vectors of values; each column of T_p adds
+  up to N(p)+1. T_p comes from `hecke_data(p)`, and T_n from the usual Hecke
+  recursion T_{p^{e+1}} = T_p T_{p^e} − N(p) S_p T_{p^{e−1}}.
+- `central_operator(a)`: the operator S_a, f ↦ f(a·), for an ideal a.
 - `trivial_character_subspace()`: the vectors fixed by every
-  `central_operator(a)`. This matters only when Cl(F) ≠ 1; otherwise forms with
-  other central characters would slip in.
-- `eisenstein_subspace()`: the functions that factor through nrd. They exist
-  only in parallel weight 2.
+  `central_operator(a)`: the forms with trivial central character. This
+  matters only when Cl(F) ≠ 1. (The plan first said that the other forms
+  must be removed; they must not, see "Findings during the work".)
+- `eisenstein_subspace()`: the functions that factor through nrd, of
+  dimension h^+. They exist only in parallel weight 2.
 - `cuspidal_subspace()`: the orthogonal complement of the Eisenstein part, for
   the inner product weighted by 1/#Γ_x.
 - `atkin_lehner_operator(q)`: comes in Phase 6.
+
+*Done in Phase 3* for parallel weight 2.
 
 *Example:* over Q(√5) at the level of norm 31, the dimension is 2 (1 Eisenstein
 + 1 cusp form), and T_(2) has characteristic polynomial (x − 5)(x + 3).
 
 ### Layer 5: what the user sees
 
-**`HilbertCuspForms(F, N, k=2)`** is a function, like Magma's
-`HilbertCuspForms` and Sage's `CuspForms`. The weight k is either an integer
-(parallel weight) or a list (k_1, …, k_n) in the order of
-`F.real_embeddings()`. Every k_i must be ≥ 2, and all must have the same
-parity. The function chooses the method from the degree of F.
+**`HilbertCuspForms(F, N, k=2, trivial_central_character=False)`** is a
+function, like Magma's `HilbertCuspForms` and Sage's `CuspForms`. The weight
+k is either an integer (parallel weight) or a list (k_1, …, k_n) in the
+order of `F.real_embeddings()`. Every k_i must be ≥ 2, and all must have the
+same parity. The function chooses the method from the degree of F.
 
 **`HilbertCuspFormsAmbient`** represents S_k(N): the Hilbert cusp forms of
-weight k for Γ_0(N) with trivial character.
-- `base_field()`, `level()`, `weight()`, `dimension()`
-- `hecke_operator(n)`, `hecke_matrix(n)`, `hecke_polynomial(p)`
+weight k for Γ_0(N) with trivial nebentypus, and all central characters
+unless `trivial_central_character=True`.
+- `base_field()`, `level()`, `weight()`, `dimension()` (*done in Phase 3*)
+- `hecke_operator(n)`, `hecke_matrix(n)`, `hecke_polynomial(n)` (*done in
+  Phase 3*), and `quaternionic_modular_forms()`
 - `new_subspace(p=None)`, `old_subspace(p=None)`
 - `decomposition()`: the Hecke-irreducible pieces over Q.
 - `newforms()`, and `atkin_lehner_operator(q)` (Phase 6)
 
-It talks to the engine only through a small "back end" interface. A
+It talks to the engine only through a small "back end" interface: the back
+end gives `dimension()` and `hecke_matrix(n)` in a fixed basis. The definite
+back end takes the cuspidal subspace of `QuaternionicModularForms`. A
 Shimura-curve back end can then be added later without changing anything the
 user sees.
 
@@ -275,7 +308,7 @@ the old part, or one irreducible piece.
 **`HilbertHeckeOperator`** represents T_n, for an ideal n of Z_F prime to N,
 acting on a given space.
 - `matrix()`, `charpoly()`, `eigenvalues()`, `index()`, and sums and products
-  of operators.
+  of operators. *Done in Phase 3.*
 
 **`HilbertNewform`** represents a newform up to Galois conjugacy, given by its
 Hecke eigenvalues.
@@ -346,12 +379,25 @@ commit message, and the user makes the commit.
     are ring homomorphisms mod 4, mod 6 and mod (5w − 3); pickling of orders
     and ideals.
 - **Phase 3, weight 2 in even degree:** `ProjectiveLineNF`,
-  `QuaternionicModularForms`, `HilbertCuspForms` and T_n. *Tests:*
+  `QuaternionicModularForms`, `HilbertCuspForms` and T_n. *Done.* *Tests:*
   - Q(√5): dimension 0 below norm 31, 1 at norm 31, 2 at norm 61
   - Q(√5): Magma's dimensions at N = 3, 7, 9, 11, 27, 31, 49, 61, 81, 99 (for
-    example, 99 gives 215)
+    example, 99 gives 215). The doctests leave out 49 and 81, which take a
+    few seconds; they were checked once by hand (41 and 121).
   - Q(√10): dimensions 2, 4 and 18
   - Q(√2) at level 11: dimension 6
+  - *Also tested:* the eigenvalues of the LMFDB form 2.2.5.1-31.2-a at the
+    primes of norm 4, 5, 9, 11, 11; T_(2) at norm 61 has characteristic
+    polynomial x^2 + 2x − 4 (Dembélé–Voight, Example 4.4); over Q(√2) at
+    level 11, the eigenvalues a_p(X_0(11)) at the primes above 7, 17, 23 and
+    31; over Q(√65) the new dimension 10 at (5, w + 2) (Voight, ANTS IX);
+    the forms with nontrivial central character over Q(√10), Q(√65) and
+    Q(√85); over Q, the spaces and Brandt matrices against Sage's
+    `BrandtModule` for (11, 1), (23, 1), (2, 7) and (5, 13); over Q(√5),
+    T_p against the Brandt matrices of the Eichler orders (also over Q(√10)
+    at the levels (3, a + 1) and (3), by hand); T_4 =
+    T_2^2 − 4 and T_6 = T_2 T_3; the projective line against Sage's
+    `P1NFList`.
 - **Phase 4, newforms:** new and old subspaces, decomposition, and
   `HilbertNewform`. *Tests:*
   - Dembélé 2005, Table 3: every a_p with N(p) ≤ 89, at every level of norm up
@@ -387,9 +433,9 @@ The code will also check itself in a debug mode:
 
 ## Limits and open points
 
-- **Scope:** only Γ_0(N), trivial character, and weights with all k_i ≥ 2 of
-  the same parity. There are no Eisenstein series (so no full M_k) and no
-  weight 1.
+- **Scope:** only Γ_0(N), trivial nebentypus (but all central characters,
+  see "Findings during the work"), and weights with all k_i ≥ 2 of the same
+  parity. There are no Eisenstein series (so no full M_k) and no weight 1.
 - **Testing:** raw Hecke matrices depend on choices, such as the splitting and
   the order of the orbits. The sources also use different conventions: some
   have rows and some columns adding up to N(p)+1, and for right ideals the
@@ -408,7 +454,9 @@ The code will also check itself in a debug mode:
   Q(√5) takes under 1 s up to level norm 1009 (18 classes), but 5 s at norm
   1891 (36 classes), because each new neighbour is compared with many
   classes. Phase 3 does not need these searches: it uses the classes of the
-  maximal order and the orbits on P^1. The same holds for ζ_F(−1): it takes about
+  maximal order and the orbits on P^1. In Phase 3 the largest cost is the
+  orbits on P^1 at a level that is a large power of one prime: at (81) over
+  Q(√5), with 7290 points, they take about 1–2 s. The same holds for ζ_F(−1): it takes about
   0.1 s in degree 2 to 4 and under a second in degree 5, but 74 s for the
   sextic field of discriminant 300125. Its search covers a ball much larger
   than the region of totally positive elements; a search restricted to that

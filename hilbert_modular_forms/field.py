@@ -652,6 +652,42 @@ class TotallyRealFieldData(UniqueRepresentation, SageObject):
             result.append(self._unit(exponents))
         return tuple(result)
 
+    @cached_method
+    def _totally_positive_unit_products(self):
+        r"""
+        Return the products of the representatives of the totally positive
+        units modulo squares.
+
+        OUTPUT:
+
+        A dictionary that maps each pair `(e, m)` of indices of
+        :meth:`totally_positive_units_mod_squares` to the pair `(k, s)`
+        with `\eta_e \eta_m = \eta_k s^2`, where `s` is a unit.
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt 3)` the product `(2 + \sqrt 3)^2` is a square::
+
+            sage: from hilbert_modular_forms import TotallyRealFieldData
+            sage: x = polygen(QQ, 'x')
+            sage: K = TotallyRealFieldData(NumberField(x^2 - 3, 'a'))
+            sage: K.totally_positive_units_mod_squares()
+            (1, a + 2)
+            sage: products = K._totally_positive_unit_products()
+            sage: products[0, 1], products[1, 1]
+            ((1, 1), (0, a + 2))
+        """
+        etas = self.totally_positive_units_mod_squares()
+        products = {}
+        for e, eta in enumerate(etas):
+            for m, mu in enumerate(etas):
+                for k, eta2 in enumerate(etas):
+                    q = eta * mu / eta2
+                    if q.is_square():
+                        products[e, m] = (k, q.sqrt())
+                        break
+        return products
+
     def totally_positive_generator(self, I):
         r"""
         Return a totally positive generator of the ideal ``I``, or ``None``

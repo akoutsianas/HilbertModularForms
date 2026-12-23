@@ -119,13 +119,57 @@ def short_vectors(gram, bound):
         ...
         ValueError: the Gram matrix must be symmetric
     """
+    V, norms = short_vector_matrix(gram, bound)
+    result = []
+    for norm, x in zip(norms, V.columns()):
+        if next(c for c in x if c) < 0:
+            x = -x
+        x.set_immutable()
+        result.append((norm, x))
+    result.sort(key=lambda pair: (pair[0], tuple(pair[1])))
+    return result
+
+
+def short_vector_matrix(gram, bound):
+    r"""
+    Return the short vectors of :func:`short_vectors` as the columns of an
+    integer matrix, with the list of their norms.
+
+    This avoids making one Sage vector for each short vector, which matters
+    when there are many. The vectors are in PARI's order, and their signs
+    are not normalized.
+
+    INPUT:
+
+    - ``gram`` -- a symmetric positive definite matrix with rational entries
+    - ``bound`` -- a rational number
+
+    OUTPUT: a pair ``(V, norms)``
+
+    EXAMPLES::
+
+        sage: from hilbert_modular_forms.enumeration import short_vector_matrix
+        sage: V, norms = short_vector_matrix(matrix(QQ, [[1, 0], [0, 3]]), 3)
+        sage: V.ncols(), sorted(norms)
+        (2, [1, 3])
+        sage: V, norms = short_vector_matrix(matrix(QQ, [[1, 0], [0, 3]]), 1/2)
+        sage: V.dimensions(), norms
+        ((2, 0), [])
+
+    TESTS::
+
+        sage: short_vector_matrix(matrix(QQ, [[1, 2], [3, 4]]), 1)
+        Traceback (most recent call last):
+        ...
+        ValueError: the Gram matrix must be symmetric
+    """
     G = matrix(QQ, gram)
     if not G.is_square() or G != G.transpose():
         raise ValueError("the Gram matrix must be symmetric")
     bound = QQ(bound)
     d = G.nrows()
     if d == 0 or bound <= 0:
-        return []
+        return matrix(ZZ, d, 0), []
 
     # Integral Gram matrix: the norms of integer vectors become integers, so
     # "norm <= bound" means "norm <= floor(bound)" after scaling.
@@ -133,15 +177,7 @@ def short_vectors(gram, bound):
     Gint = (den * G).change_ring(ZZ)
     V = pari(Gint).qfminim((den * bound).floor())[2].sage()
     if V.ncols() == 0:
-        return []
+        return matrix(ZZ, d, 0), []
     V = matrix(ZZ, V)
     norms = vector(ZZ, [1] * d) * V.elementwise_product(Gint * V)
-
-    result = []
-    for norm, x in zip(norms, V.columns()):
-        if next(c for c in x if c) < 0:
-            x = -x
-        x.set_immutable()
-        result.append((norm / den, x))
-    result.sort(key=lambda pair: (pair[0], tuple(pair[1])))
-    return result
+    return V, [norm / den for norm in norms]
