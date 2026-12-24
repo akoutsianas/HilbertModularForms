@@ -2,9 +2,9 @@ r"""
 Known values for testing
 
 This module collects published values that the package will be tested against:
-dimensions of spaces of Hilbert cusp forms, Brandt matrices, Hecke eigenvalues,
-orbit sizes, class numbers, masses and values of zeta functions. Each value
-carries its source.
+dimensions of spaces of Hilbert cusp forms, the dimensions of newforms, Brandt
+matrices, Hecke eigenvalues, orbit sizes, class numbers, masses and values of
+zeta functions. Each value carries its source.
 
 The values are plain Python data (strings, integers, fractions and tuples), so
 importing this module creates no Sage objects. A field is named by a key of
@@ -157,6 +157,23 @@ class Eigenvalues:
 
 
 @dataclass(frozen=True)
+class Newforms:
+    r"""
+    The newforms of parallel weight 2 at one level: the label of the level in
+    the source, and the dimensions of the Galois orbits of newforms, in the
+    order of their labels (``a``, ``b``, ...). An empty tuple means that
+    there are no newforms.
+    """
+    field: str
+    level: tuple
+    level_norm: int
+    label: str
+    dimensions: tuple
+    source: str = ""
+    note: str = ""
+
+
+@dataclass(frozen=True)
 class MaximalOrder:
     r"""
     A maximal order of a totally definite quaternion algebra: its number of
@@ -197,6 +214,7 @@ BOBER_ET_AL = ("Bober et al., A database of elliptic curves over Q(sqrt5) "
 MAGMA = "Magma handbook, chapter on Hilbert modular forms"
 PSAGE = "psage (William Stein), psage/modform/hilbert/sqrt5"
 LMFDB = "LMFDB, Hilbert modular forms over 2.2.5.1"
+LMFDB_QSQRT10 = "LMFDB, Hilbert modular forms over 2.2.40.1"
 SAGE = "Sage 10.10, BrandtModule"
 
 
@@ -249,8 +267,10 @@ DIMENSIONS = [
               note="the LMFDB level 31.1, Galois conjugate to (5w - 3)"),
     Dimension('Q(sqrt5)', ('3*w + 7',), 61, 2, 2, new_dimension=2,
               newform_dimensions=(2,),
-              source=DEMBELE_VOIGHT + ", Example 4.4; " + LMFDB + ", 61.1-a",
-              note="one Galois orbit, with Hecke field Q(sqrt5)"),
+              source=DEMBELE_VOIGHT + ", Example 4.4; " + LMFDB + ", 61.2-a",
+              note="one Galois orbit, with Hecke field Q(sqrt5). (3w + 7) = "
+                   "(-3w - 7) is the LMFDB level 61.2; 61.1 is its conjugate "
+                   "(3w - 10)"),
     Dimension('Q(sqrt5)', ('8 + 2*w',), 76, 2, 2, newform_dimensions=(1, 1),
               source=LMFDB + ", 76.1-a and 76.1-b, compared with orbit counts "
                              "during the research",
@@ -308,7 +328,11 @@ DIMENSIONS = [
               source=VOIGHT_ANTS_IX + ", Example 2",
               note="the definite and the indefinite method agree. The 10 "
                    "count all central characters; 4 of them have trivial "
-                   "central character (computed in phase 3)"),
+                   "central character (computed in phase 3). The other 6 "
+                   "make one Galois orbit in the convention of the package, "
+                   "whose eigenvalues at the primes P with chi(P) = -1 are "
+                   "purely imaginary; divided by sqrt(-1), they give two "
+                   "orbits of 3 forms, Voight's count (phase 4)"),
     Dimension('cubic 2057', ('1',), 1, 2, 2, source=VOIGHT_ANTS_IX,
               note="needs the indefinite method (odd degree)"),
 ]
@@ -316,6 +340,64 @@ DIMENSIONS = [
 #: Over these fields, `\dim S_2(\mathfrak N) = 0` for every level of norm at
 #: most the given bound. Source: Dembélé--Voight, Example 6.3.
 ZERO_DIMENSION_UP_TO_NORM = {'Q(sqrt5)': 30}
+
+
+# ----------------------------------------------------------------------------
+# Newforms
+# ----------------------------------------------------------------------------
+
+_LMFDB_NOTE = ("fetched from the LMFDB on 24 December 2026, in place of "
+               "Dembélé's Table 3 (Project Euclid refuses automated access)")
+
+#: Newforms of parallel weight 2. Over `\QQ(\sqrt 5)` the table lists every
+#: level of norm at most 100 that has newforms (see
+#: :data:`NEWFORMS_COMPLETE_UP_TO_NORM`). The generators are those of the
+#: LMFDB, up to sign.
+NEWFORMS = [
+    # Q(sqrt5): the LMFDB labels 31.1 to 100.1
+    Newforms('Q(sqrt5)', ('5*w - 2',), 31, '31.1', (1,), LMFDB, _LMFDB_NOTE),
+    Newforms('Q(sqrt5)', ('5*w - 3',), 31, '31.2', (1,), LMFDB),
+    Newforms('Q(sqrt5)', ('6',), 36, '36.1', (1,), LMFDB, "base change"),
+    Newforms('Q(sqrt5)', ('6*w - 5',), 41, '41.1', (1,), LMFDB),
+    Newforms('Q(sqrt5)', ('6*w - 1',), 41, '41.2', (1,), LMFDB,
+             "(6w - 1) = (w - 7)"),
+    Newforms('Q(sqrt5)', ('6*w - 3',), 45, '45.1', (1,), LMFDB, "base change"),
+    Newforms('Q(sqrt5)', ('7',), 49, '49.1', (1,), LMFDB, "base change"),
+    Newforms('Q(sqrt5)', ('w + 7',), 55, '55.1', (1,), LMFDB),
+    Newforms('Q(sqrt5)', ('w - 8',), 55, '55.2', (1,), LMFDB),
+    Newforms('Q(sqrt5)', ('3*w - 10',), 61, '61.1', (2,), LMFDB),
+    Newforms('Q(sqrt5)', ('3*w + 7',), 61, '61.2', (2,), LMFDB),
+    Newforms('Q(sqrt5)', ('8',), 64, '64.1', (1,), LMFDB, "base change"),
+    Newforms('Q(sqrt5)', ('8*w - 7',), 71, '71.1', (1,), LMFDB),
+    Newforms('Q(sqrt5)', ('8*w - 1',), 71, '71.2', (1,), LMFDB),
+    Newforms('Q(sqrt5)', ('8*w - 6',), 76, '76.1', (1, 1), LMFDB),
+    Newforms('Q(sqrt5)', ('8*w - 2',), 76, '76.2', (1, 1), LMFDB),
+    Newforms('Q(sqrt5)', ('8*w - 5',), 79, '79.1', (1,), LMFDB),
+    Newforms('Q(sqrt5)', ('8*w - 3',), 79, '79.2', (1,), LMFDB),
+    Newforms('Q(sqrt5)', ('8*w - 4',), 80, '80.1', (1,), LMFDB, "base change"),
+    Newforms('Q(sqrt5)', ('9',), 81, '81.1', (1,), LMFDB,
+             "base change, with complex multiplication"),
+    Newforms('Q(sqrt5)', ('10*w + 1',), 89, '89.1', (1,), LMFDB),
+    Newforms('Q(sqrt5)', ('10*w - 11',), 89, '89.2', (1,), LMFDB),
+    Newforms('Q(sqrt5)', ('2*w - 11',), 95, '95.1', (1,), LMFDB),
+    Newforms('Q(sqrt5)', ('2*w + 9',), 95, '95.2', (1,), LMFDB),
+    Newforms('Q(sqrt5)', ('9*w - 6',), 99, '99.1', (1,), LMFDB),
+    Newforms('Q(sqrt5)', ('9*w - 3',), 99, '99.2', (1,), LMFDB),
+    Newforms('Q(sqrt5)', ('10',), 100, '100.1', (1, 1), LMFDB, "base change"),
+    # Q(sqrt10): all central characters
+    Newforms('Q(sqrt10)', ('2', 'a'), 2, '2.1', (), LMFDB_QSQRT10, _LMFDB_NOTE),
+    Newforms('Q(sqrt10)', ('3', 'a + 1'), 3, '3.1', (), LMFDB_QSQRT10,
+             "either prime above 3"),
+    Newforms('Q(sqrt10)', ('3',), 9, '9.1', (2, 2, 3, 3), LMFDB_QSQRT10,
+             "a is not a base change, b, c and d are"),
+    Newforms('Q(sqrt10)', ('a + 1',), 9, '9.2', (2, 2, 2), LMFDB_QSQRT10,
+             "the LMFDB writes the generator as -w - 1"),
+    Newforms('Q(sqrt10)', ('a - 1',), 9, '9.3', (2, 2, 2), LMFDB_QSQRT10),
+]
+
+#: Over these fields, :data:`NEWFORMS` lists every level of norm at most the
+#: given bound that has newforms.
+NEWFORMS_COMPLETE_UP_TO_NORM = {'Q(sqrt5)': 100}
 
 
 # ----------------------------------------------------------------------------
@@ -421,16 +503,61 @@ EICHLER_CLASS_NUMBERS_QSQRT5 = {
 # Hecke eigenvalues
 # ----------------------------------------------------------------------------
 
+#: The first 24 primes of `\QQ(\sqrt 5)`, in the order of the LMFDB, as
+#: pairs ``(generator, norm)``. The generators are those of the LMFDB, up to
+#: sign.
+LMFDB_PRIMES_QSQRT5 = (
+    ('2', 4), ('2*w - 1', 5), ('3', 9), ('3*w - 2', 11), ('3*w - 1', 11),
+    ('4*w - 3', 19), ('4*w - 1', 19), ('w + 5', 29), ('w - 6', 29),
+    ('5*w - 2', 31), ('5*w - 3', 31), ('6*w - 5', 41), ('w - 7', 41),
+    ('7', 49), ('2*w - 9', 59), ('7*w - 5', 59), ('3*w - 10', 61),
+    ('3*w + 7', 61), ('8*w - 7', 71), ('w - 9', 71), ('8*w - 5', 79),
+    ('3*w - 11', 79), ('10*w + 1', 89), ('10*w - 11', 89))
+
+
+def _lmfdb_eigenvalues(values):
+    r"""
+    Return the pairs ``(prime, eigenvalue)`` for a list of eigenvalues at the
+    primes of :data:`LMFDB_PRIMES_QSQRT5`.
+
+    EXAMPLES::
+
+        sage: from hilbert_modular_forms.tests.known_values import _lmfdb_eigenvalues
+        sage: _lmfdb_eigenvalues([-3, -2])
+        ((('2',), '-3'), (('2*w - 1',), '-2'))
+    """
+    return tuple(((p,), str(v)) for (p, _), v in zip(LMFDB_PRIMES_QSQRT5, values))
+
+
 #: Hecke eigenvalues of newforms.
 EIGENVALUES = [
     Eigenvalues('Q(sqrt5)', ('5*w - 2',), 31, '2.2.5.1-31.1-a',
-                ((('2',), '-3'), (('2*w - 1',), '-2'), (('3',), '2'),
-                 (('3*w - 2',), '4'), (('3*w - 1',), '-4'), (('7',), '2'),
-                 (('5*w - 2',), '-1')),
+                _lmfdb_eigenvalues([-3, -2, 2, 4, -4, -4, 4, -2, -2, -1, 8,
+                                    -6, -6, 2, 12, -4, 6, -2, 0, -8, 0, 16,
+                                    -6, 10]),
                 atkin_lehner=((('5*w - 2',), 1),),
                 source=LMFDB,
                 note="(5w - 2) divides the level: its value is the eigenvalue "
-                     "of U_p"),
+                     "of U_p. " + _LMFDB_NOTE),
+    Eigenvalues('Q(sqrt5)', ('w - 7',), 41, '2.2.5.1-41.2-a',
+                _lmfdb_eigenvalues([-2, -1, -4, 5, -2, 6, -1, 2, 9, 4, -10,
+                                    0, -1, -6, 4, -3, -8, 6, -12, 9, -4, -11,
+                                    -1, -8]),
+                atkin_lehner=((('w - 7',), 1),),
+                source=LMFDB,
+                note="(w - 7) = (6w - 1) divides the level: its value is the "
+                     "eigenvalue of U_p. " + _LMFDB_NOTE),
+    Eigenvalues('Q(sqrt5)', ('6*w - 3',), 45, '2.2.5.1-45.1-a',
+                _lmfdb_eigenvalues([-3, 1, 1, -4, -4, 4, 4, -2, -2, 0, 0, 10,
+                                    10, -14, -4, -4, -2, -2, -8, -8, 0, 0, -6,
+                                    -6]),
+                atkin_lehner=((('2*w - 1',), -1), (('3',), -1)),
+                source=LMFDB,
+                note="the base change of the elliptic curve 15a: at each prime "
+                     "P that does not divide the level, the value is "
+                     "N(P) + 1 - #E(Z_F/P) for E = 15a1 (checked in Sage). "
+                     "(2w - 1) and (3) divide the level: their values are the "
+                     "eigenvalues of U_p. " + _LMFDB_NOTE),
     Eigenvalues('Q(sqrt5)', ('5*w - 3',), 31, '2.2.5.1-31.2-a',
                 ((('2',), '-3'), (('2*w - 1',), '-2'), (('3',), '2'),
                  (('3*w - 2',), '-4'), (('3*w - 1',), '4')),
@@ -616,7 +743,12 @@ def check_consistency():
       the newforms add up to the new dimension, and two entries for the same
       space agree;
     - the mass equals `\sum_i 1/\#(\mathcal O_i^\times/\mathcal O_F^\times)`
-      and Eichler's formula `2^{1-n} |\zeta_F(-1)| h_F`.
+      and Eichler's formula `2^{1-n} |\zeta_F(-1)| h_F`;
+    - each level appears once in :data:`NEWFORMS`, the newforms have
+      positive dimensions, there are none where the dimension is 0, and the
+      dimensions agree with :data:`DIMENSIONS`;
+    - the rational eigenvalues at the primes of :data:`LMFDB_PRIMES_QSQRT5`
+      satisfy the Ramanujan bound `|a_P| \leq 2\sqrt{N(P)}`.
 
     OUTPUT: a list of strings, one for each failed check. It is empty when all
     checks pass.
@@ -734,5 +866,40 @@ def check_consistency():
                                    * abs(zeta) * field.class_number)):
             problems.append(f"{name}: the mass does not match Eichler's "
                             f"formula")
+
+    # Newforms
+    seen = set()
+    for entry in NEWFORMS:
+        name = f"{entry.field}, level {_ideal(entry.level)}"
+        if (entry.field, entry.level) in seen:
+            problems.append(f"{name}: two entries for the same level")
+        seen.add((entry.field, entry.level))
+        if any(d < 1 for d in entry.dimensions):
+            problems.append(f"{name}: a newform has dimension less than 1")
+        bound = ZERO_DIMENSION_UP_TO_NORM.get(entry.field)
+        if bound is not None and entry.level_norm <= bound and entry.dimensions:
+            problems.append(f"{name}: there should be no newforms")
+        for other in DIMENSIONS:
+            if ((other.field, other.level, other.weight) == (entry.field, entry.level, 2)
+                    and other.newform_dimensions is not None
+                    and sorted(other.newform_dimensions) != sorted(entry.dimensions)):
+                problems.append(f"{name}: the newforms do not agree with "
+                                f"DIMENSIONS")
+
+    # The Ramanujan bound
+    norms = dict(LMFDB_PRIMES_QSQRT5)
+    for form in EIGENVALUES:
+        if form.field != 'Q(sqrt5)':
+            continue
+        for prime, value in form.eigenvalues:
+            if not isinstance(prime, tuple) or prime[0] not in norms:
+                continue
+            try:
+                value = Fraction(value)
+            except ValueError:  # not a rational number
+                continue
+            if value ** 2 > 4 * norms[prime[0]]:
+                problems.append(f"{form.label}: the eigenvalue {value} at "
+                                f"{_ideal(prime)} is too large")
 
     return problems

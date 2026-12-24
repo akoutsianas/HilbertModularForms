@@ -3,7 +3,8 @@
 This plan was approved on 23 December 2026. The research behind it is in
 [RESEARCH.md](RESEARCH.md).
 
-**Status:** Phases 0, 1, 2 and 3 are done. Phase 4 (newforms) is next.
+**Status:** Phases 0 to 4 are done. Phase 5 (higher and non-parallel
+weight) is next.
 
 ## Decisions
 
@@ -39,6 +40,41 @@ Answers of 23 December 2026 to the questions that came with the plan:
   `HilbertCuspForms` counts all central characters, like Magma, and the
   option `trivial_central_character=True` keeps only the forms with trivial
   central character. The plan first said the opposite (Layer 4 below).
+- **Newforms with a nontrivial central character (Phase 4).** If the central
+  character χ has order 2, the eigenvalue a_P of such a newform at a prime P
+  with χ(P) = −1 is purely imaginary, so its Hecke eigenvalue field is a CM
+  field. With this convention the package finds the newform dimensions of the
+  LMFDB over Q(√10): 2, 2, 3, 3 at the level (3), and 2, 2, 2 at the squares
+  of the primes above 3. Voight's ANTS IX paper counts 2, 2, 3, 3 over
+  Q(√65) at (5, w + 2); the package finds 2, 2, 6, because the last 6 forms
+  have the character χ and make one Galois orbit. Divided by √−1, their
+  eigenvalues become real and the orbit splits into 3 + 3, Voight's count.
+  The test data keeps Voight's count, with a note.
+- **Old forms (Phase 4).** The method of Donnelly–Voight intersects the
+  kernels of χ_q(T_q), where χ_q has the eigenvalues of *all* forms of lower
+  level at once. At the level (99) over Q(√5) it needed 30 primes and took
+  150 s, because a new form often shares its eigenvalue at q with some old
+  form. The package instead splits the space with the T_q into pieces and
+  compares each piece with each newform of lower level; at (99) this needs a
+  few primes and takes 4 s. The new dimension from the dimensions alone is
+  used as a check.
+- **Levels with fixed generators (Phase 4).** Equal ideals can be written
+  with different generators, and Sage prints an ideal with the generators it
+  was made from. Since there is one space for each level, the output depended
+  on the generators given first. The level is now stored with PARI's
+  generator, with a fixed sign (`TotallyRealFieldData.normalized_ideal`). For
+  example, the level (3w + 7) of Dembélé–Voight prints as (7w − 4).
+- **Integral Hecke matrices (Phase 4).** The Hecke matrices are written in an
+  LLL-reduced basis of the lattice of cusp forms with integer values, so
+  their entries are integers. In Phase 3 they were written in the echelon
+  basis, with rational entries.
+- **Test data (Phase 4).** Dembélé's Table 3 is on Project Euclid, which
+  refuses automated access, so the LMFDB is used instead: the newform
+  dimensions at every level of norm up to 100 over Q(√5), and the
+  eigenvalues of 31.1-a, 41.2-a and 45.1-a at the first 24 primes. During the
+  download the LMFDB began to ask for a reCAPTCHA, so the eigenvalues of the
+  other forms were not fetched. The LMFDB label of the level (3w + 7) is
+  61.2, not 61.1 as the test data said.
 
 ## What the research found
 
@@ -290,9 +326,11 @@ unless `trivial_central_character=True`.
 - `base_field()`, `level()`, `weight()`, `dimension()` (*done in Phase 3*)
 - `hecke_operator(n)`, `hecke_matrix(n)`, `hecke_polynomial(n)` (*done in
   Phase 3*), and `quaternionic_modular_forms()`
-- `new_subspace(p=None)`, `old_subspace(p=None)`
-- `decomposition()`: the Hecke-irreducible pieces over Q.
-- `newforms()`, and `atkin_lehner_operator(q)` (Phase 6)
+- `new_subspace(p=None)`, `old_subspace(p=None)` (*done in Phase 4*)
+- `decomposition()`: the isotypic pieces for the T_n with n prime to N. A
+  new piece is one newform and its Galois conjugates; an old piece holds
+  the σ_0(N/M) copies of a newform of a lower level M. (*Done in Phase 4.*)
+- `newforms()` (*done in Phase 4*), and `atkin_lehner_operator(q)` (Phase 6)
 
 It talks to the engine only through a small "back end" interface: the back
 end gives `dimension()` and `hecke_matrix(n)` in a fixed basis. The definite
@@ -303,7 +341,8 @@ user sees.
 **`HilbertCuspFormsSubspace`** represents a Hecke-stable subspace: the new part,
 the old part, or one irreducible piece.
 - `ambient()`, `dimension()`, `hecke_matrix(n)`, `is_irreducible()`,
-  `decomposition()`, `newform()`
+  `decomposition()`, `newform()`, and also `is_new()`, `intersection()` and
+  `is_subspace()` (*done in Phase 4*)
 
 **`HilbertHeckeOperator`** represents T_n, for an ideal n of Z_F prime to N,
 acting on a given space.
@@ -313,9 +352,13 @@ acting on a given space.
 **`HilbertNewform`** represents a newform up to Galois conjugacy, given by its
 Hecke eigenvalues.
 - `hecke_eigenvalue_field()`, `hecke_eigenvalue(p)`
-- `coefficient(n)`: a(n) for any ideal n, computed from the eigenvalues.
-- `level()`, `weight()`, `base_field()`, and `atkin_lehner_eigenvalue(q)`
-  (Phase 6)
+- `coefficient(n)`: a(n), computed from the eigenvalues. So far only for n
+  prime to N; the other n need U_p (Phase 6).
+- `level()`, `weight()`, `base_field()`, `dimension()`, `hecke_polynomial(n)`
+  and `subspace()`, and `atkin_lehner_eigenvalue(q)` (Phase 6)
+
+(*Done in Phase 4, except where Phase 6 is named.*) The Hecke eigenvalue
+field is given by a defining polynomial reduced with PARI's `polredabs`.
 
 As in Sage's `BrandtModule`, a form here is a vector, not a q-expansion.
 Fourier coefficients are available only for newforms, because for them a(n) is
@@ -399,12 +442,24 @@ commit message, and the user makes the commit.
     T_2^2 − 4 and T_6 = T_2 T_3; the projective line against Sage's
     `P1NFList`.
 - **Phase 4, newforms:** new and old subspaces, decomposition, and
-  `HilbertNewform`. *Tests:*
-  - Dembélé 2005, Table 3: every a_p with N(p) ≤ 89, at every level of norm up
-    to 100
-  - LMFDB values
-  - Q(√2) at level 11: new part 1 + 5, and the rational form has eigenvalues
-    −2, −2, −1, 7 at the primes of norm 7, 17, 23, 31
+  `HilbertNewform`. *Done.* *Tests:*
+  - Dembélé 2005, Table 3 (every a_p with N(p) ≤ 89, at every level of norm
+    up to 100): not available (see "Findings during the work"); replaced by
+    the LMFDB data below.
+  - LMFDB, Q(√5): the newform dimensions at all 44 levels of norm up to 100
+    (30 newforms at 27 levels), and the eigenvalues of 31.1-a, 41.2-a and
+    45.1-a at the first 24 primes (45.1-a is the base change of the
+    elliptic curve 15a)
+  - LMFDB, Q(√10): no newforms at the levels of norm 2 and 3; 2, 2, 3, 3 at
+    (3); 2, 2, 2 at the squares of the primes above 3
+  - Q(√2) at level 11: new part 1 + 5, and the rational form has the
+    eigenvalues −2, −2, −1, 7 of 11a at the primes above 7, 17, 23, 31
+  - *Also tested:* over Q(√5), 1 + 2 at (11) (LMFDB 121.1); 1 + 4 at (17),
+    with Hecke field t^4 − 6t^2 − 2t + 5 (Voight's slides); at 2(5w − 3), 2
+    old forms and 1 new form; over Q(√65), the new dimension 10 = 2 + 2 + 6
+    (Voight's 2 + 2 + 3 + 3 in another convention); a(P^2) = a(P)^2 − N(P)
+    and a(mn) = a(m)a(n). At (99) over Q(√5), the 215 forms split into 35
+    newforms of level (99) and 22 pieces of old forms in about 4 s.
 - **Phase 5, higher and non-parallel weight:** `WeightRepresentation`.
   - *Tests:* Q(√5) in weight (2,4): dimensions 1, 3 and 74 at levels of norm
     11, 59 and 900.

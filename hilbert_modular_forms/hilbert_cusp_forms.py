@@ -3,9 +3,9 @@ Hilbert cusp forms
 
 Let `F` be a totally real number field and `\mathfrak N` a nonzero ideal of
 `\ZZ_F`. This module gives the space `S_k(\mathfrak N)` of Hilbert cusp forms
-of weight `k` and level `\mathfrak N` over `F`, with trivial nebentypus, and
-the Hecke operators `T_\mathfrak n` on it, for the ideals `\mathfrak n`
-coprime to `\mathfrak N`.
+of weight `k` and level `\mathfrak N` over `F`, with trivial nebentypus, the
+Hecke operators `T_\mathfrak n` on it, for the ideals `\mathfrak n` coprime
+to `\mathfrak N`, its new and old subspaces, and its newforms.
 
 When `F` has even degree, the space is computed with the definite method, as
 in Magma: there is a quaternion algebra `B` over `F` that is ramified at the
@@ -18,9 +18,29 @@ the cuspidal quaternionic modular forms of level `\mathfrak N` on `B` (see
 When the class group of `F` is not trivial, the space contains forms whose
 central character is a nontrivial character of the class group, as in Magma
 and the LMFDB. The option ``trivial_central_character=True`` keeps only the
-forms with trivial central character.
+forms with trivial central character. When the central character `\chi` of
+a newform has order 2, its eigenvalue at a prime `P` with `\chi(P) = -1` is
+purely imaginary, so its Hecke eigenvalue field is a CM field. With this
+convention the newforms over `\QQ(\sqrt{10})` have the dimensions given in
+the LMFDB; some papers divide these eigenvalues by `\sqrt{-1}` instead,
+which splits such a newform into two Galois orbits (see
+:class:`HilbertCuspFormsAmbient`).
 
 So far only fields of even degree and parallel weight 2 are available.
+
+**Old and new forms.** A newform `g` of level `\mathfrak M \mid \mathfrak N`
+gives `\sigma_0(\mathfrak N/\mathfrak M)` independent old forms of level
+`\mathfrak N`, where `\sigma_0` counts the divisors. So `\dim
+S_2(\mathfrak N) = \sum_{\mathfrak M \mid \mathfrak N} \sigma_0(\mathfrak
+N/\mathfrak M) \dim S_2(\mathfrak M)^{\mathrm{new}}`, and the new
+dimension follows from the dimensions alone. The old forms of `g` have the
+Hecke eigenvalues of `g`. So the space is split with the operators
+`T_\mathfrak q`, for the primes `\mathfrak q` that do not divide the level,
+into pieces on which each `T_\mathfrak q` has one eigenvalue up to Galois
+conjugacy, and each piece is compared with the newforms of lower level,
+computed first. This is a variant of the method of [DV2016]_, Section 2;
+see :meth:`HilbertCuspFormsAmbient._pieces`. The new dimension from the
+formula above serves as a check.
 
 EXAMPLES:
 
@@ -44,6 +64,23 @@ level `(3w + 7)` of norm 61 there are two forms, conjugate over
     sage: S.hecke_polynomial(2)
     x^2 + 2*x - 4
 
+These two forms are one newform, with Hecke eigenvalues in `\QQ(\sqrt
+5)`. The level is printed with the generator that PARI chooses: `(3w + 7) =
+(7w - 4)`::
+
+    sage: f, = S.newforms(); f
+    Hilbert newform of weight 2 and level (7*w - 4) over Number Field in w with defining polynomial x^2 - x - 1, with Hecke eigenvalue field of degree 2
+    sage: E = f.hecke_eigenvalue_field(); E
+    Number Field in e with defining polynomial x^2 - x - 1
+    sage: f.hecke_eigenvalue(2).minpoly()
+    x^2 + 2*x - 4
+
+At the level `(10)`, of norm 100, there are two newforms with rational
+eigenvalues, as in the LMFDB (2.2.5.1-100.1-a and -b)::
+
+    sage: [g.dimension() for g in HilbertCuspForms(F, 10).newforms()]
+    [1, 1]
+
 REFERENCES:
 
 - [Dem2005] L. Dembélé, *Explicit computations of Hilbert modular forms on
@@ -51,13 +88,19 @@ REFERENCES:
 - [DV2013] L. Dembélé and J. Voight, *Explicit methods for Hilbert modular
   forms*, in: Elliptic curves, Hilbert modular forms and Galois deformations,
   Birkhäuser (2013), 135--198, arXiv:1010.5727.
+- [DV2016] S. Donnelly and J. Voight, *A database of Hilbert modular forms*,
+  arXiv:1605.02637.
 - [Voi2010] J. Voight, *Computing automorphic forms on Shimura curves over
   fields with arbitrary class number*, in: Algorithmic number theory (ANTS
   IX), Lecture Notes in Comput. Sci. 6197, Springer (2010), 357--371.
 """
 
+from sage.libs.pari import pari
 from sage.misc.cachefunc import cached_method
+from sage.misc.misc_c import prod
+from sage.modules.free_module import VectorSpace
 from sage.rings.integer_ring import ZZ
+from sage.rings.number_field.number_field import NumberField
 from sage.rings.rational_field import QQ
 from sage.structure.sage_object import SageObject
 from sage.structure.unique_representation import UniqueRepresentation
@@ -66,6 +109,10 @@ from hilbert_modular_forms.field import TotallyRealFieldData
 from hilbert_modular_forms.quaternion import definite_quaternion_algebra
 from hilbert_modular_forms.quaternionic_forms import (QuaternionicModularForms,
                                                       weight_tuple)
+
+#: The number of primes that :meth:`HilbertCuspFormsAmbient._pieces` tries
+#: before it gives up.
+_PRIME_LIMIT = 50
 
 
 def HilbertCuspForms(F, N, k=2, trivial_central_character=False):
@@ -102,21 +149,25 @@ def HilbertCuspForms(F, N, k=2, trivial_central_character=False):
         [0, 1, 1, 3, 13, 19, 67, 215]
 
     Over `\QQ(\sqrt 2)` at the level `(11)`, of norm 121, there are 6
-    forms (Magma's handbook, Example H149E6). One of them is the base change
-    of the elliptic curve `X_0(11)`: at each prime `P` above a prime number
-    `p` that splits, its eigenvalue is `a_p(X_0(11))`::
+    forms, all new: a newform with rational eigenvalues and a newform of
+    dimension 5 (Magma's handbook, Example H149E6). The first one is the base
+    change of the elliptic curve `X_0(11)`: at each prime `P` above a prime
+    number `p` that splits, its eigenvalue is `a_p(X_0(11))`::
 
         sage: K.<b> = NumberField(x^2 - 2)
         sage: S = HilbertCuspForms(K, 11)
         sage: S.dimension()
         6
+        sage: f, g = S.newforms()
+        sage: f.dimension(), g.dimension()
+        (1, 5)
+        sage: E = EllipticCurve('11a')
+        sage: all(f.hecke_eigenvalue(P) == E.ap(p)
+        ....:     for p in [7, 17, 23, 31] for P in K.primes_above(p))
+        True
         sage: [S.hecke_polynomial(P).factor() for P in K.primes_above(7)]
         [(x + 2) * (x^5 - 16*x^3 + 8*x^2 + 40*x - 32),
          (x + 2) * (x^5 - 16*x^3 + 8*x^2 + 40*x - 32)]
-        sage: E = EllipticCurve('11a')
-        sage: all(S.hecke_polynomial(P)(E.ap(p)) == 0
-        ....:     for p in [7, 17, 23, 31] for P in K.primes_above(p))
-        True
 
     Over `\QQ(\sqrt{10})`, whose class number is 2, the dimensions at the
     levels 1, `(3, a + 1)` and `(3)` are those of Magma and the LMFDB.
@@ -160,12 +211,128 @@ def HilbertCuspForms(F, N, k=2, trivial_central_character=False):
     return HilbertCuspFormsAmbient(F, N, k, trivial_central_character)
 
 
+def _divisors(N):
+    r"""
+    Return the integral ideals that divide ``N``, sorted by norm.
+
+    EXAMPLES::
+
+        sage: from hilbert_modular_forms.hilbert_cusp_forms import _divisors
+        sage: x = polygen(QQ, 'x')
+        sage: F.<w> = NumberField(x^2 - x - 1)
+        sage: [D.norm() for D in _divisors(F.ideal(10))]
+        [1, 4, 5, 20, 25, 100]
+        sage: _divisors(F.ideal(1))
+        [Fractional ideal (1)]
+    """
+    divisors = [N.number_field().ideal(1)]
+    for P, e in N.factor():
+        divisors = [D * P ** a for D in divisors for a in range(e + 1)]
+    return sorted(divisors, key=lambda D: D.norm())
+
+
+def _number_of_divisors(N):
+    r"""
+    Return the number `\sigma_0(\mathfrak N)` of integral ideals that divide
+    ``N``.
+
+    EXAMPLES::
+
+        sage: from hilbert_modular_forms.hilbert_cusp_forms import _number_of_divisors
+        sage: x = polygen(QQ, 'x')
+        sage: F.<a> = NumberField(x^2 - 10)
+        sage: _number_of_divisors(F.ideal(3)), _number_of_divisors(F.ideal(2))
+        (4, 3)
+    """
+    return prod((e + 1 for _, e in N.factor()), ZZ.one())
+
+
+def _inverse_divisor_count(N):
+    r"""
+    Return `\beta(\mathfrak N)`, where `\beta` is the inverse of
+    `\sigma_0` for the Dirichlet convolution of functions on ideals.
+
+    So `\dim S^{\mathrm{new}}(\mathfrak N) = \sum_{\mathfrak M \mid \mathfrak
+    N} \beta(\mathfrak N/\mathfrak M) \dim S(\mathfrak M)`. The function
+    `\beta` is multiplicative, with `\beta(P) = -2`, `\beta(P^2) = 1` and
+    `\beta(P^e) = 0` for `e \geq 3`.
+
+    EXAMPLES::
+
+        sage: from hilbert_modular_forms.hilbert_cusp_forms import _inverse_divisor_count
+        sage: x = polygen(QQ, 'x')
+        sage: F.<w> = NumberField(x^2 - x - 1)
+        sage: [_inverse_divisor_count(F.ideal(c)) for c in [1, 2, 4, 8, 6]]
+        [1, -2, 1, 0, 4]
+    """
+    result = ZZ.one()
+    for _, e in N.factor():
+        if e >= 3:
+            return ZZ.zero()
+        result *= (-2, 1)[e - 1]
+    return result
+
+
+def _span(V, subspaces):
+    r"""
+    Return the sum of the given subspaces of the vector space ``V``.
+
+    EXAMPLES::
+
+        sage: from hilbert_modular_forms.hilbert_cusp_forms import _span
+        sage: V = QQ^3
+        sage: _span(V, [V.subspace([[1, 0, 0]]), V.subspace([[1, 1, 0]])])
+        Vector space of degree 3 and dimension 2 over Rational Field
+        Basis matrix:
+        [1 0 0]
+        [0 1 0]
+        sage: _span(V, []).dimension()
+        0
+    """
+    return V.subspace([v for W in subspaces for v in W.basis()])
+
+
+def _restrict(T, W):
+    r"""
+    Return the matrix of ``T`` on the subspace ``W``, in the echelon basis of
+    ``W``.
+
+    INPUT:
+
+    - ``T`` -- a square matrix, acting on the right on row vectors
+    - ``W`` -- a subspace that ``T`` preserves; this is not checked
+
+    The rows of the echelon basis matrix of ``W`` have the entries of the
+    identity matrix in its pivot columns. So the coordinates of a vector of
+    ``W`` are its entries in these columns, and no linear system has to be
+    solved, unlike in ``T.restrict(W)``.
+
+    EXAMPLES::
+
+        sage: from hilbert_modular_forms.hilbert_cusp_forms import _restrict
+        sage: T = matrix(QQ, [[1, 2, 0], [2, 1, 0], [0, 0, 5]])
+        sage: W = (QQ^3).subspace([[1, 1, 0], [0, 0, 1]])
+        sage: _restrict(T, W)
+        [3 0]
+        [0 5]
+        sage: _restrict(T, W) == T.restrict(W)
+        True
+        sage: _restrict(T, QQ^3) == T
+        True
+    """
+    B = W.echelonized_basis_matrix()
+    return (B * T).matrix_from_columns(B.pivots())
+
+
 class _DefiniteBackEnd(SageObject):
     r"""
     The definite method for Hilbert cusp forms over a field of even degree.
 
     The forms are the cuspidal quaternionic modular forms on the quaternion
-    algebra over `F` that is ramified exactly at the real places.
+    algebra over `F` that is ramified exactly at the real places. They are
+    written in a basis of the lattice of the cuspidal forms with integer
+    values, reduced with LLL. The Hecke operators preserve this lattice, so
+    their matrices have integer entries.
 
     A back end gives the dimension of the space and the matrices of the
     Hecke operators in a fixed basis. :class:`HilbertCuspFormsAmbient` uses
@@ -185,7 +352,7 @@ class _DefiniteBackEnd(SageObject):
         sage: x = polygen(QQ, 'x')
         sage: F.<w> = NumberField(x^2 - x - 1)
         sage: E = _DefiniteBackEnd(F, F.ideal(3*w + 7), (2, 2), False); E
-        Definite back end for Quaternionic modular forms of weight 2 and level Fractional ideal (3*w + 7) on Quaternion Algebra (-1, -1) with base ring Number Field in w with defining polynomial x^2 - x - 1, of dimension 3
+        Definite back end for Quaternionic modular forms of weight 2 and level Fractional ideal (7*w - 4) on Quaternion Algebra (-1, -1) with base ring Number Field in w with defining polynomial x^2 - x - 1, of dimension 3
         sage: E.dimension()
         2
         sage: E.hecke_matrix(F.ideal(2)).charpoly()
@@ -210,8 +377,12 @@ class _DefiniteBackEnd(SageObject):
         S = M.cuspidal_subspace()
         if trivial_central_character:
             S = S.intersection(M.trivial_character_subspace())
+        B = S.basis_matrix()
+        if B.nrows():
+            B = (B.denominator() * B).change_ring(ZZ).saturation().LLL()
         self._forms = M
-        self._subspace = S
+        self._basis = B.change_ring(QQ)
+        self._basis.set_immutable()
 
     def _repr_(self):
         r"""
@@ -241,6 +412,26 @@ class _DefiniteBackEnd(SageObject):
         """
         return self._forms
 
+    def basis_matrix(self):
+        r"""
+        Return the matrix whose rows are the basis of the cusp forms, as
+        functions on the points of the quaternionic space.
+
+        EXAMPLES:
+
+        At the level `(5w - 3)` over `\QQ(\sqrt 5)` there are two points,
+        with stabilizers of orders 5 and 3. The cusp form is orthogonal to
+        the constant functions for the inner product weighted by `1/5` and
+        `1/3`::
+
+            sage: from hilbert_modular_forms.hilbert_cusp_forms import _DefiniteBackEnd
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: _DefiniteBackEnd(F, F.ideal(5*w - 3), (2, 2), False).basis_matrix()
+            [ 5 -3]
+        """
+        return self._basis
+
     def dimension(self):
         r"""
         Return the dimension of the space of cusp forms.
@@ -253,12 +444,12 @@ class _DefiniteBackEnd(SageObject):
             sage: _DefiniteBackEnd(F, F.ideal(5*w - 3), (2, 2), False).dimension()
             1
         """
-        return self._subspace.dimension()
+        return self._basis.nrows()
 
     def hecke_matrix(self, n):
         r"""
-        Return the matrix of `T_\mathfrak n` on the cusp forms, in the echelon
-        basis of the cuspidal subspace.
+        Return the matrix of `T_\mathfrak n` on the cusp forms, in the basis
+        of :meth:`basis_matrix`.
 
         INPUT:
 
@@ -271,13 +462,366 @@ class _DefiniteBackEnd(SageObject):
             sage: F.<w> = NumberField(x^2 - x - 1)
             sage: _DefiniteBackEnd(F, F.ideal(5*w - 3), (2, 2), False).hecke_matrix(F.ideal(3))
             [2]
+
+        The matrices have integer entries::
+
+            sage: E = _DefiniteBackEnd(F, F.ideal(99), (2, 2), False)
+            sage: E.hecke_matrix(F.ideal(2)).denominator()
+            1
         """
-        T = self._forms.hecke_matrix(n).restrict(self._subspace)
+        B = self._basis
+        T = B.solve_left(B * self._forms.hecke_matrix(n))
         T.set_immutable()
         return T
 
 
-class HilbertCuspFormsAmbient(UniqueRepresentation, SageObject):
+class _HilbertCuspFormsSpace(SageObject):
+    r"""
+    The methods that the spaces `S_k(\mathfrak N)` and their subspaces share.
+
+    A class that uses them provides ``ambient()``, ``free_module()``,
+    ``dimension()`` and ``hecke_matrix(n)``. The forms in the space are the
+    vectors of ``free_module()``, a subspace of
+    ``ambient().free_module()``, and its Hecke matrices are written in the
+    echelon basis of ``free_module()``.
+
+    EXAMPLES::
+
+        sage: from hilbert_modular_forms import HilbertCuspForms
+        sage: x = polygen(QQ, 'x')
+        sage: F.<w> = NumberField(x^2 - x - 1)
+        sage: S = HilbertCuspForms(F, 3*w + 7)
+        sage: V = S.new_subspace()
+        sage: V.base_field() is F, V.level(), V.weight()
+        (True, Fractional ideal (7*w - 4), (2, 2))
+    """
+    def base_field(self):
+        r"""
+        Return the totally real field `F`.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: HilbertCuspForms(F, 2).base_field() is F
+            True
+        """
+        return self.ambient()._field
+
+    def level(self):
+        r"""
+        Return the level `\mathfrak N`.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: HilbertCuspForms(F, 5*w - 3).level()
+            Fractional ideal (5*w - 3)
+        """
+        return self.ambient()._level
+
+    def weight(self):
+        r"""
+        Return the weight, as a tuple with one entry for each real place.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: HilbertCuspForms(F, 2).weight()
+            (2, 2)
+        """
+        return self.ambient()._weight
+
+    def is_ambient(self):
+        r"""
+        Return whether ``self`` is the whole space `S_k(\mathfrak N)`.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: S = HilbertCuspForms(F, 5*w - 3)
+            sage: S.is_ambient(), S.new_subspace().is_ambient()
+            (True, False)
+        """
+        return self.ambient() is self
+
+    def hecke_operator(self, n):
+        r"""
+        Return the Hecke operator `T_\mathfrak n` on ``self``.
+
+        INPUT:
+
+        - ``n`` -- a nonzero integral ideal coprime to the level, or a
+          generator of it
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: S = HilbertCuspForms(F, 3*w + 7)
+            sage: T = S.hecke_operator(2); T
+            Hecke operator T_(2) on Hilbert cusp forms of weight 2 and level (7*w - 4) over Number Field in w with defining polynomial x^2 - x - 1
+            sage: T.charpoly()
+            x^2 + 2*x - 4
+        """
+        n = self.ambient()._check_index(n)
+        return HilbertHeckeOperator(self, self.hecke_matrix(n), n)
+
+    def hecke_polynomial(self, n, var='x'):
+        r"""
+        Return the characteristic polynomial of `T_\mathfrak n`.
+
+        INPUT:
+
+        - ``n`` -- a nonzero integral ideal coprime to the level, or a
+          generator of it
+        - ``var`` -- (default: ``'x'``) the name of the variable
+
+        EXAMPLES:
+
+        The eigenvalues at `(2)` of the two forms of level `(3w + 7)` over
+        `\QQ(\sqrt 5)` are `-1 \pm \sqrt 5` ([DV2013]_, Example 4.4)::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: S = HilbertCuspForms(F, 3*w + 7)
+            sage: S.hecke_polynomial(2)
+            x^2 + 2*x - 4
+            sage: S.hecke_polynomial(F.ideal(2*w - 1), 'T')
+            T^2 + T - 11
+        """
+        return self.hecke_matrix(n).charpoly(var)
+
+    def is_subspace(self, other):
+        r"""
+        Return whether ``self`` is contained in ``other``, a space of the
+        same level.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: S = HilbertCuspForms(F, 3)
+            sage: S.new_subspace().is_subspace(S), S.is_subspace(S.new_subspace())
+            (True, False)
+        """
+        return (self.ambient() is other.ambient()
+                and self.free_module().is_subspace(other.free_module()))
+
+    def intersection(self, other):
+        r"""
+        Return the intersection of ``self`` and ``other``, a space of the same
+        level.
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt{10})` at the level `(3) = P P'`, all old forms come
+        from level 1, so they are old at both primes::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: S = HilbertCuspForms(F, 3)
+            sage: P, Q = F.primes_above(3)
+            sage: S.old_subspace(P).intersection(S.old_subspace(Q)) == S.old_subspace()
+            True
+        """
+        if self.ambient() is not other.ambient():
+            raise ValueError("the spaces have different levels")
+        V = self.free_module().intersection(other.free_module())
+        return HilbertCuspFormsSubspace(self.ambient(), V)
+
+    def new_subspace(self, p=None):
+        r"""
+        Return the subspace of the forms that are new at the prime ``p``, or
+        new at every prime if ``p`` is ``None``.
+
+        See :meth:`HilbertCuspFormsAmbient.new_subspace`.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: S = HilbertCuspForms(F, 3)
+            sage: S.old_subspace().new_subspace().dimension()
+            0
+        """
+        return self.ambient().new_subspace(p).intersection(self)
+
+    def old_subspace(self, p=None):
+        r"""
+        Return the subspace of the forms that are old at the prime ``p``, or
+        the sum of these subspaces over the primes dividing the level if
+        ``p`` is ``None``.
+
+        See :meth:`HilbertCuspFormsAmbient.old_subspace`.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: S = HilbertCuspForms(F, 3)
+            sage: S.new_subspace().old_subspace().dimension()
+            0
+        """
+        return self.ambient().old_subspace(p).intersection(self)
+
+    def is_new(self):
+        r"""
+        Return whether every form in ``self`` is new.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: S = HilbertCuspForms(F, 3)
+            sage: S.is_new(), S.new_subspace().is_new()
+            (False, True)
+        """
+        return self.is_subspace(self.ambient().new_subspace())
+
+    def decomposition(self):
+        r"""
+        Return the decomposition of ``self`` into the isotypic pieces for the
+        Hecke operators `T_\mathfrak n` with `\mathfrak n` coprime to the
+        level.
+
+        Each piece consists of the forms with the Hecke eigenvalues of one
+        newform `g`, up to Galois conjugacy, of a level `\mathfrak M` that
+        divides `\mathfrak N`. If `\mathfrak M = \mathfrak N`, the piece is
+        spanned by `g` and its conjugates, and the Hecke operators cannot
+        split it. Otherwise it consists of old forms, and has dimension
+        `\sigma_0(\mathfrak N/\mathfrak M) \dim g`. The newform of a piece is
+        given by :meth:`~HilbertCuspFormsSubspace.newform`.
+
+        The space ``self`` must be a sum of such pieces, as are the spaces
+        that :meth:`new_subspace` and :meth:`old_subspace` give.
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt{10})` at the level `(3)`, the 18 forms are 8 old forms
+        from the newform of level 1, of dimension 2, and four newforms of
+        dimensions 2, 2, 3 and 3, as in the LMFDB (2.2.40.1-9.1-a to d)::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: S = HilbertCuspForms(F, 3)
+            sage: D = S.decomposition()
+            sage: [(V.dimension(), V.newform().level().norm(), V.is_new()) for V in D]
+            [(8, 1, False), (2, 9, True), (2, 9, True), (3, 9, True), (3, 9, True)]
+            sage: [V.dimension() for V in S.old_subspace().decomposition()]
+            [8]
+        """
+        V = self.free_module()
+        pieces = [W for W in self.ambient().decomposition()
+                  if W.free_module().is_subspace(V)]
+        if _span(V, [W.free_module() for W in pieces]) != V:
+            raise ValueError("the space is not a sum of pieces of the decomposition")
+        return pieces
+
+    def newforms(self):
+        r"""
+        Return the newforms of the pieces of :meth:`decomposition` that are
+        new.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: S = HilbertCuspForms(F, 3)
+            sage: [f.dimension() for f in S.new_subspace().newforms()]
+            [2, 2, 3, 3]
+            sage: S.old_subspace().newforms()
+            []
+        """
+        return [W.newform() for W in self.decomposition() if W.is_new()]
+
+    def _piece(self):
+        r"""
+        Return the piece of the decomposition of the ambient space that
+        contains ``self``, or ``None`` if there is none or ``self`` is zero.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: S = HilbertCuspForms(F, 3)
+            sage: S.old_subspace()._piece() == S.decomposition()[0]
+            True
+            sage: S._piece() is None
+            True
+        """
+        V = self.free_module()
+        if V.dimension():
+            for W in self.ambient().decomposition():
+                if V.is_subspace(W.free_module()):
+                    return W
+        return None
+
+    def is_irreducible(self):
+        r"""
+        Return whether the Hecke operators `T_\mathfrak n`, for `\mathfrak
+        n` coprime to the level, cannot split ``self``: whether ``self`` is
+        not zero, and contains no smaller nonzero subspace that they
+        preserve.
+
+        This is the case when ``self`` lies in one piece of the
+        decomposition, for a newform `g`, and has the dimension of `g`. For
+        example, the space of a newform of level `\mathfrak N` and its
+        conjugates is irreducible, but the old forms of a newform of lower
+        level are not: they contain one copy of it for each divisor of
+        `\mathfrak N/\mathfrak M`.
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt{10})` at the level `(3)`, the old forms are 4
+        copies of the newform of level 1, of dimension 2::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: S = HilbertCuspForms(F, 3)
+            sage: [V.is_irreducible() for V in S.decomposition()]
+            [False, True, True, True, True]
+            sage: S.is_irreducible()
+            False
+
+        On the old forms, `T_P` for the prime `P` above 2 has the
+        eigenvalues `\pm\sqrt 2`, and every Hecke operator is a polynomial
+        in it. So a form `v` and its image under `T_P` span one copy::
+
+            sage: from hilbert_modular_forms.hilbert_cusp_forms import HilbertCuspFormsSubspace
+            sage: T = S.hecke_matrix(F.ideal(2, a))
+            sage: v = S.old_subspace().free_module().basis()[0]
+            sage: W = HilbertCuspFormsSubspace(S, S.free_module().subspace([v, v*T]))
+            sage: W.hecke_polynomial(F.ideal(2, a))
+            x^2 - 2
+            sage: W.is_irreducible()
+            True
+            sage: W.newform() == S.old_subspace().newform()
+            True
+        """
+        W = self._piece()
+        return W is not None and self.dimension() == W.newform().dimension()
+
+
+class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
     r"""
     The space `S_k(\mathfrak N)` of Hilbert cusp forms of weight `k` and
     level `\mathfrak N`, for `\Gamma_0(\mathfrak N)` and trivial nebentypus.
@@ -308,14 +852,41 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, SageObject):
         True
 
     Over `\QQ(\sqrt{65})`, whose class number is 2, the level 1 has 4 forms,
-    two of which have a nontrivial central character. At the prime level
-    `(5, w + 2)` the new forms have dimension `18 - 2 \cdot 4 = 10`, the
-    dimension found by Voight with two different methods ([Voi2010]_,
-    Example 2)::
+    two of which have the nontrivial character `\chi` of the class group as
+    central character. At the prime level `(5, v + 2)` the new forms have
+    dimension `18 - 2 \cdot 4 = 10`, as Voight found with two different
+    methods ([Voi2010]_, Example 2)::
 
         sage: K.<v> = NumberField(x^2 - x - 16)
         sage: [HilbertCuspForms(K, N).dimension() for N in [1, K.ideal(5, v + 2)]]
         [4, 18]
+        sage: S = HilbertCuspForms(K, K.ideal(5, v + 2))
+        sage: S.new_subspace().dimension()
+        10
+
+    Voight lists newforms of dimensions 2, 2, 3 and 3. Here the last 6 forms
+    make one newform `f`, with central character `\chi`. Its Hecke
+    eigenvalue field is a CM field: the eigenvalues at the primes `P` with
+    `\chi(P) = -1`, such as the primes above 2, are purely imaginary.
+    Divided by `i = \sqrt{-1}`, these eigenvalues become real, and the 6
+    forms split into two Galois orbits of 3 forms, as in Voight's count. The
+    convention used here gives the dimensions of the LMFDB over
+    `\QQ(\sqrt{10})` (see :meth:`new_subspace`)::
+
+        sage: [g.dimension() for g in S.newforms()]
+        [2, 2, 6]
+        sage: f = S.newforms()[2]
+        sage: f.hecke_eigenvalue_field().is_CM()
+        True
+        sage: P = K.primes_above(2)[0]
+        sage: P.is_principal()
+        False
+        sage: h = f.hecke_polynomial(P); h
+        x^6 + 11*x^4 + 31*x^2 + 9
+        sage: G.<i> = QuadraticField(-1)
+        sage: y = polygen(G, 'y')
+        sage: h(i*y).change_ring(QQ).factor()
+        (-1) * (y^3 - y^2 - 5*y + 3) * (y^3 + y^2 - 5*y - 3)
 
     TESTS::
 
@@ -329,6 +900,10 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, SageObject):
         r"""
         Normalize the input, so that equal input gives the same object.
 
+        The level is written with generators that depend only on the ideal
+        (see :meth:`~hilbert_modular_forms.field.TotallyRealFieldData.normalized_ideal`),
+        so that the output does not depend on the generators given first.
+
         TESTS::
 
             sage: from hilbert_modular_forms import HilbertCuspForms
@@ -337,9 +912,12 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, SageObject):
             sage: F.<w> = NumberField(x^2 - x - 1)
             sage: HilbertCuspFormsAmbient(F, 2) is HilbertCuspForms(F, F.ideal(2), [2, 2], 0)
             True
+            sage: S = HilbertCuspForms(F, 3*w + 7); S.level()
+            Fractional ideal (7*w - 4)
+            sage: S is HilbertCuspForms(F, -7*w + 4)
+            True
         """
-        TotallyRealFieldData(F)
-        N = F.ideal(N)
+        N = TotallyRealFieldData(F).normalized_ideal(N)
         k = weight_tuple(F, k)
         return super().__classcall__(cls, F, N, k, bool(trivial_central_character))
 
@@ -368,6 +946,8 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, SageObject):
         self._weight = k
         self._trivial_central_character = trivial_central_character
         self._hecke_matrices = {}
+        self._good_prime_list = []
+        self._good_prime_bound = 0
 
     def _repr_(self):
         r"""
@@ -390,47 +970,21 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, SageObject):
         return (f"Hilbert cusp forms of weight {weight} and level "
                 f"{self._level._repr_short()}{character} over {self._field}")
 
-    def base_field(self):
+    def ambient(self):
         r"""
-        Return the totally real field `F`.
+        Return ``self``, the space that contains all subspaces of this
+        level.
 
         EXAMPLES::
 
             sage: from hilbert_modular_forms import HilbertCuspForms
             sage: x = polygen(QQ, 'x')
             sage: F.<w> = NumberField(x^2 - x - 1)
-            sage: HilbertCuspForms(F, 2).base_field() is F
-            True
+            sage: S = HilbertCuspForms(F, 5*w - 3)
+            sage: S.ambient() is S, S.new_subspace().ambient() is S
+            (True, True)
         """
-        return self._field
-
-    def level(self):
-        r"""
-        Return the level `\mathfrak N`.
-
-        EXAMPLES::
-
-            sage: from hilbert_modular_forms import HilbertCuspForms
-            sage: x = polygen(QQ, 'x')
-            sage: F.<w> = NumberField(x^2 - x - 1)
-            sage: HilbertCuspForms(F, 5*w - 3).level()
-            Fractional ideal (5*w - 3)
-        """
-        return self._level
-
-    def weight(self):
-        r"""
-        Return the weight, as a tuple with one entry for each real place.
-
-        EXAMPLES::
-
-            sage: from hilbert_modular_forms import HilbertCuspForms
-            sage: x = polygen(QQ, 'x')
-            sage: F.<w> = NumberField(x^2 - x - 1)
-            sage: HilbertCuspForms(F, 2).weight()
-            (2, 2)
-        """
-        return self._weight
+        return self
 
     @cached_method
     def _back_end(self):
@@ -482,6 +1036,23 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, SageObject):
         """
         return self._back_end().dimension()
 
+    def free_module(self):
+        r"""
+        Return the vector space of the coordinates of the forms in
+        ``self``.
+
+        The subspaces of ``self`` are subspaces of this vector space.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: HilbertCuspForms(F, 3*w + 7).free_module()
+            Vector space of dimension 2 over Rational Field
+        """
+        return VectorSpace(QQ, self.dimension())
+
     def _check_index(self, n):
         r"""
         Return ``n`` as an ideal of `\ZZ_F`, after checking that it is a
@@ -515,10 +1086,10 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, SageObject):
         r"""
         Return the matrix of the Hecke operator `T_\mathfrak n`.
 
-        The matrix has rational entries and acts on the right on row
-        vectors. Its basis is fixed, but it has no meaning of its own, so
-        only basis-free data such as the characteristic polynomial can be
-        compared with other sources.
+        The matrix has integer entries, written over `\QQ`, and acts on the
+        right on row vectors. Its basis is fixed, but it has no meaning of its
+        own, so only basis-free data such as the characteristic polynomial can
+        be compared with other sources.
 
         INPUT:
 
@@ -532,8 +1103,8 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, SageObject):
             sage: F.<w> = NumberField(x^2 - x - 1)
             sage: S = HilbertCuspForms(F, 3*w + 7)
             sage: T2 = S.hecke_matrix(2); T2
-            [   -2  -6/5]
-            [-10/3     0]
+            [ 0 -2]
+            [-2 -2]
             sage: T2.is_immutable()
             True
 
@@ -550,9 +1121,719 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, SageObject):
             self._hecke_matrices[n] = self._back_end().hecke_matrix(n)
         return self._hecke_matrices[n]
 
-    def hecke_operator(self, n):
+    def _lower(self, M):
         r"""
-        Return the Hecke operator `T_\mathfrak n` on ``self``.
+        Return the space of the same weight and kind at the level ``M``.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: HilbertCuspForms(F, 3, trivial_central_character=True)._lower(F.ideal(1))
+            Hilbert cusp forms of weight 2 and level (1) with trivial central character over Number Field in a with defining polynomial x^2 - 10
+        """
+        return HilbertCuspFormsAmbient(self._field, M, self._weight,
+                                       self._trivial_central_character)
+
+    def _good_primes(self):
+        r"""
+        Iterate over the prime ideals coprime to the level, by increasing
+        norm.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: primes = HilbertCuspForms(F, 6)._good_primes()
+            sage: [next(primes).norm() for _ in range(6)]
+            [5, 11, 11, 19, 19, 29]
+        """
+        i = 0
+        while True:
+            while i >= len(self._good_prime_list):
+                old = self._good_prime_bound
+                new = max(2 * old, 64)
+                self._good_prime_list.extend(
+                    P for P in self._field.primes_of_bounded_norm(new)
+                    if P.norm() > old and P.is_coprime(self._level))
+                self._good_prime_bound = new
+            yield self._good_prime_list[i]
+            i += 1
+
+    def _first_good_primes(self, m):
+        r"""
+        Return the first ``m`` primes of :meth:`_good_primes`.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: HilbertCuspForms(F, 3)._first_good_primes(2)
+            [Fractional ideal (2), Fractional ideal (-2*w + 1)]
+        """
+        primes = self._good_primes()
+        return [next(primes) for _ in range(m)]
+
+    def _new_dimension(self):
+        r"""
+        Return the dimension of the new subspace, computed from the
+        dimensions of the spaces whose levels divide the level.
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt{10})` the level 1 has dimension 2 and the primes
+        above 3 have no newforms, so at the level `(3)` the new dimension is
+        `18 - 4 \cdot 2 = 10`::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: HilbertCuspForms(F, 3)._new_dimension()
+            10
+        """
+        N = self._level
+        return sum(_inverse_divisor_count(N / M) * self._lower(M).dimension()
+                   for M in _divisors(N) if _inverse_divisor_count(N / M))
+
+    def _check_prime_of_level(self, p):
+        r"""
+        Return ``p`` as a prime ideal that divides the level, or ``None`` if
+        ``p`` is ``None``.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: S = HilbertCuspForms(F, 10)
+            sage: S._check_prime_of_level(2*w - 1)
+            Fractional ideal (2*w - 1)
+            sage: S._check_prime_of_level(3)
+            Traceback (most recent call last):
+            ...
+            ValueError: the prime must divide the level
+            sage: S._check_prime_of_level(10)
+            Traceback (most recent call last):
+            ...
+            ValueError: Fractional ideal (10) is not a prime ideal
+        """
+        if p is None:
+            return None
+        p = self._field.ideal(p)
+        if not p.is_prime():
+            raise ValueError(f"{p} is not a prime ideal")
+        if not p.divides(self._level):
+            raise ValueError("the prime must divide the level")
+        return p
+
+    def old_subspace(self, p=None):
+        r"""
+        Return the subspace of the forms that are old at the prime ``p``, or
+        the sum of these subspaces over the primes dividing the level if
+        ``p`` is ``None``.
+
+        The forms that are old at `P` come from the levels `\mathfrak N/P`;
+        their dimension is `2\dim S(\mathfrak N/P) - \dim S(\mathfrak N/P^2)`.
+
+        INPUT:
+
+        - ``p`` -- (default: ``None``) a prime ideal that divides the level,
+          or a generator of it
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt 5)` at the level `(2)(5w - 3)`, of norm 124, the
+        form of level `(5w - 3)` gives two old forms, so the old part at `(2)`
+        has dimension 2. Their eigenvalue at `(3)` is still 2::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: S = HilbertCuspForms(F, 2*(5*w - 3))
+            sage: S.old_subspace(2)
+            Subspace of dimension 2 of Hilbert cusp forms of weight 2 and level (10*w - 6) over Number Field in w with defining polynomial x^2 - x - 1
+            sage: S.old_subspace(2).hecke_polynomial(3)
+            x^2 - 4*x + 4
+            sage: S.old_subspace(5*w - 3).dimension()
+            0
+        """
+        p = self._check_prime_of_level(p)
+        return HilbertCuspFormsSubspace(self, self._old_and_new(p)[0])
+
+    def new_subspace(self, p=None):
+        r"""
+        Return the subspace of the forms that are new at the prime ``p``, or
+        new at every prime if ``p`` is ``None``.
+
+        It is the complement of :meth:`old_subspace` that the Hecke operators
+        preserve.
+
+        INPUT:
+
+        - ``p`` -- (default: ``None``) a prime ideal that divides the level,
+          or a generator of it
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt{10})` at the level `(3) = P P'`, the new subspace
+        has dimension 10 (Magma's handbook). The old forms all come from the
+        level 1, so the forms that are new at `P` are new::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: S = HilbertCuspForms(F, 3)
+            sage: S.new_subspace()
+            Subspace of dimension 10 of Hilbert cusp forms of weight 2 and level (3) over Number Field in a with defining polynomial x^2 - 10
+            sage: P = F.ideal(3, a + 1)
+            sage: S.new_subspace(P).dimension(), S.old_subspace(P).dimension()
+            (10, 8)
+
+        The new and the old forms make up the space::
+
+            sage: V = S.new_subspace().free_module() + S.old_subspace().free_module()
+            sage: V == S.free_module()
+            True
+
+        The newforms have the dimensions of the LMFDB: 2, 2, 3 and 3 at the
+        level `(3)` (2.2.40.1-9.1-a to d), and 2, 2 and 2 at `P^2` and at
+        `P'^2` (2.2.40.1-9.2 and 9.3). Four of these forms at each level have
+        the nontrivial character of the class group as central character::
+
+            sage: [f.dimension() for f in S.newforms()]
+            [2, 2, 3, 3]
+            sage: [[f.dimension() for f in HilbertCuspForms(F, Q^2).newforms()]
+            ....:  for Q in F.primes_above(3)]
+            [[2, 2, 2], [2, 2, 2]]
+            sage: T = HilbertCuspForms(F, 3, trivial_central_character=True)
+            sage: [f.dimension() for f in T.newforms()]
+            [3, 3]
+        """
+        p = self._check_prime_of_level(p)
+        return HilbertCuspFormsSubspace(self, self._old_and_new(p)[1])
+
+    def _sort_key(self, W):
+        r"""
+        Return a key that sorts the newforms: by dimension, then by the
+        characteristic polynomials of the first Hecke operators.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: S = HilbertCuspForms(F, 5*w - 3)
+            sage: S._sort_key(S.free_module())[0]
+            1
+        """
+        return (W.dimension(),
+                tuple(tuple(_restrict(self.hecke_matrix(q), W).charpoly().list())
+                      for q in self._first_good_primes(5)))
+
+    @staticmethod
+    def _primary_components(W, T):
+        r"""
+        Return the kernels on ``W`` of the irreducible factors of the
+        characteristic polynomial of ``T`` on ``W``.
+
+        INPUT:
+
+        - ``W`` -- a subspace of :meth:`free_module` that the Hecke operators
+          preserve
+        - ``T`` -- the matrix of a Hecke operator on the whole space, or of a
+          combination of Hecke operators
+
+        OUTPUT: a list with a triple ``(f, e, U)`` for each irreducible factor
+        `f^e` of the characteristic polynomial of ``T`` on ``W``, where `U`
+        is the kernel of `f(T)` on ``W``. The Hecke operators can be
+        diagonalized, so `U` has dimension `e \deg f`, and ``W`` is the sum of
+        these kernels.
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt{10})` at the level `(3)`, the operator `T_P` for the
+        prime `P` above 2 is 0 on one of the newforms of dimension 2, so its
+        kernel there has dimension 2::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: S = HilbertCuspForms(F, 3)
+            sage: V = S.new_subspace().free_module()
+            sage: C = S._primary_components(V, S.hecke_matrix(F.ideal(2, a)))
+            sage: [(f, e, U.dimension()) for f, e, U in C]
+            [(x, 2, 2), (x^2 + 4, 1, 2), (x^3 - x^2 - 6*x + 4, 1, 3), (x^3 + x^2 - 6*x - 4, 1, 3)]
+        """
+        TW = _restrict(T, W)
+        factors = TW.charpoly().factor()
+        if len(factors) == 1:
+            f, e = factors[0]
+            return [(f, e, W)]
+        B = W.basis_matrix()
+        return [(f, e, W.subspace(f(TW).left_kernel().basis_matrix() * B))
+                for f, e in factors]
+
+    @cached_method
+    def _pieces(self):
+        r"""
+        Return the isotypic pieces of the space, as a pair ``(old, new)`` of
+        tuples.
+
+        The tuple ``old`` has a pair ``(W, g)`` for each newform `g` of a
+        level `\mathfrak M` that divides `\mathfrak N` strictly: the subspace
+        `W` of :meth:`free_module` of the old forms of `g`, of dimension
+        `\sigma_0(\mathfrak N/\mathfrak M) \dim g`. The pairs come in the order
+        of the levels, by norm, and for each level in the order of its
+        newforms.
+
+        The tuple ``new`` has a triple ``(W, T, f)`` for each newform of level
+        `\mathfrak N`: the subspace `W` of the newform and its Galois
+        conjugates, the matrix `T` on `W` of a Hecke operator, or of a
+        combination of Hecke operators, and its characteristic polynomial
+        `f`, which is irreducible. The triples are sorted by dimension, and
+        then by the characteristic polynomials of the first Hecke operators.
+
+        ALGORITHM:
+
+        The old forms of a newform `g` of lower level have the Hecke
+        eigenvalues of `g`, so on them `T_\mathfrak q` has the minimal
+        polynomial `f_\mathfrak q(g)` of the eigenvalue `a_\mathfrak q(g)`.
+        The space is split with the operators `T_\mathfrak q`, prime after
+        prime: each piece `W` is replaced by the kernels on `W` of the
+        irreducible factors `f` of the characteristic polynomial of
+        `T_\mathfrak q` on `W` (see :meth:`_primary_components`). Each piece
+        keeps the newforms `g` of lower level with `f_\mathfrak q(g) = f` at
+        all the primes used so far. Then:
+
+        - a piece with no such `g` has only new forms;
+        - a piece with one such `g`, whose dimension is that of the old forms
+          of `g`, is the space of these old forms;
+        - the other pieces are split again with the next prime.
+
+        A piece of new forms is the space of one newform once some operator
+        has an irreducible characteristic polynomial on it. An eigenvalue
+        `a_\mathfrak q` can lie in a proper subfield of the Hecke eigenvalue
+        field for every `\mathfrak q`, so these pieces are also split with the
+        combination `\sum_j (j + 1) T_{\mathfrak q_j}` of the operators used
+        so far, as in [DV2016]_, Section 2.
+
+        By strong multiplicity one, two different newforms differ at some
+        prime, so this ends. It is like the method of [DV2016]_, Section 2,
+        but compares the pieces with each newform of lower level, not with
+        all of them at once; so it needs fewer primes.
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt 5)` at the level `(2)(5w - 3)`, of norm 124::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: old, new = HilbertCuspForms(F, 2*(5*w - 3))._pieces()
+            sage: [(W.dimension(), g.level()) for W, g in old]
+            [(2, Fractional ideal (5*w - 3))]
+            sage: [(W.dimension(), f) for W, T, f in new]
+            [(1, x)]
+        """
+        N = self._level
+        V = self.free_module()
+        if not V.dimension():
+            # the old forms of lower levels would lie in V, so there are none
+            return (), ()
+        lower = [(g, _number_of_divisors(N / M) * g.dimension())
+                 for M in _divisors(N)[:-1] for g in self._lower(M).newforms()]
+        mixed = [(V, tuple(range(len(lower))))]
+        new = []
+        old = []
+        newforms = []
+        combination = None
+        for count, q in enumerate(self._good_primes()):
+            if not mixed and not new:
+                break
+            if count == _PRIME_LIMIT:
+                raise RuntimeError(f"the space was not split with the first {_PRIME_LIMIT} primes")
+            T = self.hecke_matrix(q)
+            combination = T if combination is None else combination + (count + 1) * T
+            # split the pieces of new forms
+            for A in ([T] if count == 0 else [T, combination]):
+                pending, new = new, []
+                for W in pending:
+                    for f, e, U in self._primary_components(W, A):
+                        if e == 1:
+                            newforms.append((U, _restrict(A, U), f))
+                        else:
+                            new.append(U)
+            # split the other pieces
+            minimal_polynomials = {}
+            pending, mixed = mixed, []
+            for W, candidates in pending:
+                for f, e, U in self._primary_components(W, T):
+                    found = []
+                    for i in candidates:
+                        if i not in minimal_polynomials:
+                            g = lower[i][0]
+                            minimal_polynomials[i] = g.hecke_polynomial(q).radical()
+                        if minimal_polynomials[i] == f:
+                            found.append(i)
+                    expected = sum(lower[i][1] for i in found)
+                    if not found:
+                        if e == 1:
+                            newforms.append((U, _restrict(T, U), f))
+                        else:
+                            new.append(U)
+                    elif U.dimension() < expected:
+                        raise RuntimeError("some old forms are missing")
+                    elif U.dimension() == expected and len(found) == 1:
+                        old.append((found[0], U))
+                    else:
+                        mixed.append((U, tuple(found)))
+        if len(old) != len(lower):
+            raise RuntimeError("some old forms are missing")
+        old.sort(key=lambda piece: piece[0])
+        newforms.sort(key=lambda piece: self._sort_key(piece[0]))
+        return tuple((U, lower[i][0]) for i, U in old), tuple(newforms)
+
+    @cached_method
+    def _old_and_new(self, p):
+        r"""
+        Return the old and the new forms at the prime ``p``, or at all primes
+        if ``p`` is ``None``, as subspaces of :meth:`free_module`.
+
+        The forms that are old at `P` make up the pieces of :meth:`_pieces`
+        of the newforms whose levels divide `\mathfrak N/P`, and the forms
+        that are new at `P` the other pieces. The old forms at all primes are
+        the pieces of the newforms of lower level.
+
+        As a check, the dimension of the old forms is compared with its value
+        from the dimensions alone: `2\dim S(\mathfrak N/P) - \dim S(\mathfrak
+        N/P^2)` for one prime, and `\dim S(\mathfrak N) - \dim
+        S(\mathfrak N)^{\mathrm{new}}` for all primes (see
+        :meth:`_new_dimension`).
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: old, new = HilbertCuspForms(F, 3)._old_and_new(None)
+            sage: old.dimension(), new.dimension()
+            (8, 10)
+        """
+        N = self._level
+        V = self.free_module()
+        old_pieces, newform_pieces = self._pieces()
+        if p is None:
+            target = self.dimension() - self._new_dimension()
+            is_old = [True for _ in old_pieces]
+        else:
+            M = N / p
+            target = 2 * self._lower(M).dimension()
+            if N.valuation(p) >= 2:
+                target -= self._lower(M / p).dimension()
+            is_old = [g.level().divides(M) for _, g in old_pieces]
+        old = _span(V, [W for (W, _), o in zip(old_pieces, is_old) if o])
+        new = _span(V, [W for (W, _), o in zip(old_pieces, is_old) if not o]
+                    + [W for W, _, _ in newform_pieces])
+        if old.dimension() != target or new.dimension() != V.dimension() - target:
+            raise RuntimeError("the old and new forms do not have the expected dimensions")
+        return old, new
+
+    @cached_method
+    def _newforms(self):
+        r"""
+        Return the newforms of level `\mathfrak N`, as a tuple.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: HilbertCuspForms(F, 5*w - 3)._newforms()
+            (Hilbert newform of weight 2 and level (5*w - 3) over Number Field in w with defining polynomial x^2 - x - 1, with Hecke eigenvalue field of degree 1,)
+        """
+        return tuple(HilbertNewform(self, W, T, f) for W, T, f in self._pieces()[1])
+
+    def newforms(self):
+        r"""
+        Return the newforms of level `\mathfrak N`, up to Galois conjugacy.
+
+        They are sorted by dimension, and then by the characteristic
+        polynomials of the first Hecke operators.
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt 5)` at the level `(2)(19, 4w - 3)`, of norm 76,
+        there are two newforms with rational eigenvalues, as in the LMFDB
+        (2.2.5.1-76.1-a and -b)::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: S = HilbertCuspForms(F, 2*(4*w - 3))
+            sage: [f.dimension() for f in S.newforms()]
+            [1, 1]
+            sage: [f.hecke_eigenvalue_field() for f in S.newforms()]
+            [Rational Field, Rational Field]
+
+        TESTS:
+
+        Over `\QQ(\sqrt 5)`, the newforms at all 44 levels of norm at most
+        100 have the dimensions of the LMFDB. There are 30 newforms, at 27
+        levels::
+
+            sage: from hilbert_modular_forms.tests.known_values import NEWFORMS, NEWFORMS_COMPLETE_UP_TO_NORM
+            sage: data = [e for e in NEWFORMS if e.field == 'Q(sqrt5)']
+            sage: lmfdb = {F.ideal([F(g) for g in e.level]): e.dimensions for e in data}
+            sage: all(N.norm() == e.level_norm for N, e in zip(lmfdb, data))
+            True
+            sage: bound = NEWFORMS_COMPLETE_UP_TO_NORM['Q(sqrt5)']
+            sage: levels = [N for ideals in F.ideals_of_bdd_norm(bound).values() for N in ideals]
+            sage: len(levels), len(lmfdb), sum(len(d) for d in lmfdb.values())
+            (44, 27, 30)
+            sage: all([f.dimension() for f in HilbertCuspForms(F, N).newforms()]
+            ....:     == sorted(lmfdb.get(N, ())) for N in levels)
+            True
+
+        Over `\QQ(\sqrt{10})`, the newforms at the levels of the test data,
+        with all central characters, as in the LMFDB::
+
+            sage: L.<a> = NumberField(x^2 - 10)
+            sage: for e in NEWFORMS:
+            ....:     if e.field == 'Q(sqrt10)':
+            ....:         N = L.ideal([L(g) for g in e.level])
+            ....:         dimensions = [f.dimension() for f in HilbertCuspForms(L, N).newforms()]
+            ....:         print(e.label, N.norm() == e.level_norm, dimensions, dimensions == sorted(e.dimensions))
+            2.1 True [] True
+            3.1 True [] True
+            9.1 True [2, 2, 3, 3] True
+            9.2 True [2, 2, 2] True
+            9.3 True [2, 2, 2] True
+        """
+        return list(self._newforms())
+
+    @cached_method
+    def _decomposition(self):
+        r"""
+        Return the pieces of :meth:`decomposition`, as a tuple.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: len(HilbertCuspForms(F, 2*(5*w - 3))._decomposition())
+            2
+        """
+        pieces = [HilbertCuspFormsSubspace(self, W, g) for W, g in self._pieces()[0]]
+        pieces += [HilbertCuspFormsSubspace(self, g._module, g) for g in self._newforms()]
+        return tuple(pieces)
+
+    def decomposition(self):
+        r"""
+        Return the decomposition of ``self`` into the isotypic pieces for the
+        Hecke operators `T_\mathfrak n` with `\mathfrak n` coprime to the
+        level.
+
+        Each piece consists of the forms with the Hecke eigenvalues of one
+        newform `g` of a level `\mathfrak M` that divides `\mathfrak N`, and
+        has dimension `\sigma_0(\mathfrak N/\mathfrak M) \dim g`. The pieces
+        come in the order of the levels, by norm, and for each level in the
+        order of :meth:`newforms`.
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt 5)` at the level `(2)(5w - 3)`, of norm 124, the
+        form of level `(5w - 3)` gives two old forms, and there is one new
+        form, with rational eigenvalues::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: S = HilbertCuspForms(F, 2*(5*w - 3))
+            sage: [(V.dimension(), V.newform().level()) for V in S.decomposition()]
+            [(2, Fractional ideal (5*w - 3)), (1, Fractional ideal (10*w - 6))]
+
+        TESTS:
+
+        The spaces of the test data over fields of even degree whose new
+        part is known: their dimension, the dimension of the new subspace,
+        the dimensions of the newforms, and the old parts. Over
+        `\QQ(\sqrt{65})` the data gives Voight's count of the newforms,
+        which uses another convention (see :class:`HilbertCuspFormsAmbient`),
+        so it is left out here::
+
+            sage: from hilbert_modular_forms.tests.known_values import DIMENSIONS, FIELDS
+            sage: for d in DIMENSIONS:
+            ....:     field = FIELDS[d.field]
+            ....:     if (field.degree % 2 or d.weight != 2 or d.field == 'Q(sqrt65)'
+            ....:             or (d.new_dimension, d.newform_dimensions) == (None, None)):
+            ....:         continue
+            ....:     K = NumberField(QQ['x'](field.polynomial), field.generator)
+            ....:     S = HilbertCuspForms(K, K.ideal([K(g) for g in d.level]))
+            ....:     newforms = [f.dimension() for f in S.newforms()]
+            ....:     old = sorted((V.newform().dimension(), V.dimension() // V.newform().dimension())
+            ....:                  for V in S.decomposition() if not V.is_new())
+            ....:     print(d.field, d.level, S.dimension(), newforms, old,
+            ....:           d.dimension in (None, S.dimension())
+            ....:           and d.new_dimension in (None, S.new_subspace().dimension())
+            ....:           and d.newform_dimensions in (None, tuple(newforms))
+            ....:           and sorted(d.old_parts) == old)
+            Q(sqrt5) ('5*w - 3',) 1 [1] [] True
+            Q(sqrt5) ('5*w - 2',) 1 [1] [] True
+            Q(sqrt5) ('3*w + 7',) 2 [2] [] True
+            Q(sqrt5) ('8 + 2*w',) 2 [1, 1] [] True
+            Q(sqrt5) ('11',) 3 [1, 2] [] True
+            Q(sqrt5) ('10*w - 6',) 3 [1] [(1, 2)] True
+            Q(sqrt5) ('17',) 5 [1, 4] [] True
+            Q(sqrt2) ('11',) 6 [1, 5] [] True
+            Q(sqrt10) ('1',) 2 [2] [] True
+            Q(sqrt10) ('3', 'a + 1') 4 [] [(2, 2)] True
+            Q(sqrt10) ('3',) 18 [2, 2, 3, 3] [(2, 4)] True
+        """
+        return list(self._decomposition())
+
+
+class HilbertCuspFormsSubspace(_HilbertCuspFormsSpace):
+    r"""
+    A subspace of a space `S_k(\mathfrak N)` of Hilbert cusp forms that the
+    Hecke operators `T_\mathfrak n`, for `\mathfrak n` coprime to the level,
+    preserve.
+
+    INPUT:
+
+    - ``ambient`` -- a :class:`HilbertCuspFormsAmbient`
+    - ``V`` -- a subspace of ``ambient.free_module()``, stable under the
+      Hecke operators
+    - ``newform`` -- (default: ``None``) for a piece of the decomposition,
+      the newform it belongs to
+
+    The usual way to get one is from :meth:`~HilbertCuspFormsAmbient.new_subspace`,
+    :meth:`~HilbertCuspFormsAmbient.old_subspace` or
+    :meth:`~HilbertCuspFormsAmbient.decomposition`.
+
+    EXAMPLES::
+
+        sage: from hilbert_modular_forms import HilbertCuspForms
+        sage: x = polygen(QQ, 'x')
+        sage: F.<a> = NumberField(x^2 - 10)
+        sage: S = HilbertCuspForms(F, 3)
+        sage: V = S.old_subspace(); V
+        Subspace of dimension 8 of Hilbert cusp forms of weight 2 and level (3) over Number Field in a with defining polynomial x^2 - 10
+        sage: V.hecke_polynomial(F.ideal(2, a))
+        x^8 - 8*x^6 + 24*x^4 - 32*x^2 + 16
+
+    The old forms come from the newform of level 1, whose eigenvalue at the
+    prime above 2 is `\pm\sqrt 2`, four times over::
+
+        sage: V.hecke_polynomial(F.ideal(2, a)) == (x^2 - 2)^4
+        True
+
+    TESTS::
+
+        sage: V == S.old_subspace(), V == S.new_subspace()
+        (True, False)
+        sage: hash(V) == hash(S.old_subspace())
+        True
+        sage: loads(dumps(V)) == V
+        True
+        sage: V.hecke_matrix(3)
+        Traceback (most recent call last):
+        ...
+        ValueError: the ideal must be coprime to the level
+    """
+    def __init__(self, ambient, V, newform=None):
+        r"""
+        Initialize ``self``.
+
+        TESTS::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: from hilbert_modular_forms.hilbert_cusp_forms import HilbertCuspFormsSubspace
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: S = HilbertCuspForms(F, 3*w + 7)
+            sage: HilbertCuspFormsSubspace(S, VectorSpace(QQ, 3))
+            Traceback (most recent call last):
+            ...
+            ValueError: V must be a subspace of the coordinates of the space
+        """
+        if not V.is_subspace(ambient.free_module()):
+            raise ValueError("V must be a subspace of the coordinates of the space")
+        self._ambient = ambient
+        self._module = V
+        self._newform = newform
+        self._hecke_matrices = {}
+
+    def _repr_(self):
+        r"""
+        Return a string describing ``self``.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: HilbertCuspForms(F, 3*w + 7).new_subspace()
+            Subspace of dimension 2 of Hilbert cusp forms of weight 2 and level (7*w - 4) over Number Field in w with defining polynomial x^2 - x - 1
+        """
+        return f"Subspace of dimension {self.dimension()} of {self._ambient}"
+
+    def ambient(self):
+        r"""
+        Return the space `S_k(\mathfrak N)` that contains ``self``.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: S = HilbertCuspForms(F, 3*w + 7)
+            sage: S.new_subspace().ambient() is S
+            True
+        """
+        return self._ambient
+
+    def free_module(self):
+        r"""
+        Return the coordinates of the forms in ``self``, a subspace of
+        ``self.ambient().free_module()``.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: HilbertCuspForms(F, 3*w + 7).new_subspace().free_module()
+            Vector space of degree 2 and dimension 2 over Rational Field
+            Basis matrix:
+            [1 0]
+            [0 1]
+            sage: HilbertCuspForms(F, 2*(5*w - 3)).new_subspace().free_module().dimension()
+            1
+        """
+        return self._module
+
+    def dimension(self):
+        r"""
+        Return the dimension of ``self``.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: HilbertCuspForms(F, 3*w + 7).old_subspace().dimension()
+            0
+        """
+        return self._module.dimension()
+
+    def hecke_matrix(self, n):
+        r"""
+        Return the matrix of `T_\mathfrak n` on ``self``, in the echelon basis
+        of :meth:`free_module`.
 
         INPUT:
 
@@ -563,19 +1844,430 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, SageObject):
 
             sage: from hilbert_modular_forms import HilbertCuspForms
             sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: S = HilbertCuspForms(F, 3)
+            sage: T = S.old_subspace().hecke_matrix(F.ideal(2, a))
+            sage: T.dimensions(), T.is_immutable()
+            ((8, 8), True)
+        """
+        n = self._ambient._check_index(n)
+        if n not in self._hecke_matrices:
+            T = self._ambient.hecke_matrix(n).restrict(self._module)
+            T.set_immutable()
+            self._hecke_matrices[n] = T
+        return self._hecke_matrices[n]
+
+    def newform(self):
+        r"""
+        Return the newform of the piece of the decomposition that contains
+        ``self``.
+
+        For a piece of new forms this is the newform that the piece consists
+        of. For a piece of old forms it is the newform of lower level whose
+        old forms make up the piece.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: S = HilbertCuspForms(F, 3)
+            sage: S.old_subspace().newform()
+            Hilbert newform of weight 2 and level (1) over Number Field in a with defining polynomial x^2 - 10, with Hecke eigenvalue field of degree 2
+            sage: S.new_subspace().newform()
+            Traceback (most recent call last):
+            ...
+            ValueError: the space is not contained in one piece of the decomposition
+        """
+        if self._newform is not None:
+            return self._newform
+        W = self._piece()
+        if W is None:
+            raise ValueError("the space is not contained in one piece of the decomposition")
+        return W._newform
+
+    def __eq__(self, other):
+        r"""
+        Return whether ``self`` and ``other`` are the same subspace.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
             sage: F.<w> = NumberField(x^2 - x - 1)
             sage: S = HilbertCuspForms(F, 3*w + 7)
-            sage: T = S.hecke_operator(2); T
-            Hecke operator T_(2) on Hilbert cusp forms of weight 2 and level (3*w + 7) over Number Field in w with defining polynomial x^2 - x - 1
-            sage: T.charpoly()
-            x^2 + 2*x - 4
+            sage: S.new_subspace() == S.new_subspace(3*w + 7), S.new_subspace() == S
+            (True, False)
         """
-        n = self._check_index(n)
-        return HilbertHeckeOperator(self, self.hecke_matrix(n), n)
+        return (isinstance(other, HilbertCuspFormsSubspace)
+                and self._ambient is other._ambient
+                and self._module == other._module)
+
+    def __ne__(self, other):
+        r"""
+        Return whether ``self`` and ``other`` differ.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: S = HilbertCuspForms(F, 3*w + 7)
+            sage: S.new_subspace() != S.old_subspace()
+            True
+        """
+        return not self == other
+
+    def __hash__(self):
+        r"""
+        Return a hash of ``self``.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: S = HilbertCuspForms(F, 3*w + 7)
+            sage: hash(S.new_subspace()) == hash(S.new_subspace())
+            True
+        """
+        return hash((self._ambient, self._module.basis_matrix()))
+
+
+class HilbertNewform(SageObject):
+    r"""
+    A Hilbert newform, up to Galois conjugacy, given by its Hecke
+    eigenvalues.
+
+    INPUT:
+
+    - ``space`` -- the :class:`HilbertCuspFormsAmbient` of the level of the
+      newform
+    - ``module`` -- the subspace of ``space.free_module()`` of the newform and
+      its Galois conjugates
+    - ``operator`` -- the matrix of a Hecke operator on ``module``, in its
+      echelon basis
+    - ``polynomial`` -- the characteristic polynomial of ``operator``, which
+      must be irreducible
+
+    The usual way to get one is from
+    :meth:`~HilbertCuspFormsAmbient.newforms`.
+
+    The Hecke eigenvalue field is generated by an eigenvalue of ``operator``.
+    Its defining polynomial is made as small as possible with PARI's
+    ``polredabs``, as in the LMFDB.
+
+    EXAMPLES:
+
+    The newform 2.2.5.1-31.1-a of the LMFDB, at the level `(5w - 2)` over
+    `\QQ(\sqrt 5)`, and its eigenvalues at the primes of norm 4, 5, 9 and 11
+    ([Dem2005]_, Example 3.4)::
+
+        sage: from hilbert_modular_forms import HilbertCuspForms
+        sage: x = polygen(QQ, 'x')
+        sage: F.<w> = NumberField(x^2 - x - 1)
+        sage: f, = HilbertCuspForms(F, 5*w - 2).newforms(); f
+        Hilbert newform of weight 2 and level (5*w - 2) over Number Field in w with defining polynomial x^2 - x - 1, with Hecke eigenvalue field of degree 1
+        sage: [f.hecke_eigenvalue(p) for p in [2, 2*w - 1, 3, 3*w - 2, 3*w - 1]]
+        [-3, -2, 2, 4, -4]
+
+    As for elliptic curves, the coefficients satisfy `a(P^2) = a(P)^2 -
+    N(P)` and `a(\mathfrak m\mathfrak n) = a(\mathfrak m) a(\mathfrak n)` for
+    coprime ideals::
+
+        sage: f.coefficient(4), f.coefficient(6)
+        (5, -6)
+
+    TESTS::
+
+        sage: f.hecke_eigenvalue(5*w - 2)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: the eigenvalues at the primes that divide the level are not available yet
+        sage: f.hecke_eigenvalue(4)
+        Traceback (most recent call last):
+        ...
+        ValueError: Fractional ideal (4) is not a prime ideal
+        sage: loads(dumps(f)) == f
+        True
+    """
+    def __init__(self, space, module, operator, polynomial):
+        r"""
+        Initialize ``self``.
+
+        TESTS::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: f, = HilbertCuspForms(F, 3*w + 7).newforms()
+            sage: f._polynomial.is_irreducible()
+            True
+        """
+        self._space = space
+        self._module = module
+        self._operator = operator
+        self._polynomial = polynomial
+        self._eigenvalues = {}
+
+    def _repr_(self):
+        r"""
+        Return a string describing ``self``.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: HilbertCuspForms(F, 3*w + 7).newforms()
+            [Hilbert newform of weight 2 and level (7*w - 4) over Number Field in w with defining polynomial x^2 - x - 1, with Hecke eigenvalue field of degree 2]
+        """
+        k = self._space._weight
+        weight = k[0] if len(set(k)) == 1 else k
+        return (f"Hilbert newform of weight {weight} and level "
+                f"{self._space._level._repr_short()} over {self._space._field}, "
+                f"with Hecke eigenvalue field of degree {self.dimension()}")
+
+    def space(self):
+        r"""
+        Return the space of cusp forms of the level of ``self``.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: S = HilbertCuspForms(F, 3*w + 7)
+            sage: S.newforms()[0].space() is S
+            True
+        """
+        return self._space
+
+    def base_field(self):
+        r"""
+        Return the totally real field `F`.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: HilbertCuspForms(F, 3*w + 7).newforms()[0].base_field() is F
+            True
+        """
+        return self._space._field
+
+    def level(self):
+        r"""
+        Return the level of ``self``.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: HilbertCuspForms(F, 3*w + 7).newforms()[0].level()
+            Fractional ideal (7*w - 4)
+        """
+        return self._space._level
+
+    def weight(self):
+        r"""
+        Return the weight of ``self``, as a tuple.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: HilbertCuspForms(F, 3*w + 7).newforms()[0].weight()
+            (2, 2)
+        """
+        return self._space._weight
+
+    def dimension(self):
+        r"""
+        Return the number of Galois conjugates of ``self``, the degree of its
+        Hecke eigenvalue field.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: HilbertCuspForms(F, 3*w + 7).newforms()[0].dimension()
+            2
+        """
+        return self._module.dimension()
+
+    def subspace(self):
+        r"""
+        Return the subspace of the space of cusp forms spanned by ``self``
+        and its Galois conjugates.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: f, = HilbertCuspForms(F, 3*w + 7).newforms()
+            sage: f.subspace()
+            Subspace of dimension 2 of Hilbert cusp forms of weight 2 and level (7*w - 4) over Number Field in w with defining polynomial x^2 - x - 1
+            sage: f.subspace().newform() == f
+            True
+        """
+        return HilbertCuspFormsSubspace(self._space, self._module, self)
+
+    @cached_method
+    def hecke_eigenvalue_field(self):
+        r"""
+        Return the field generated by the Hecke eigenvalues of ``self``.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: HilbertCuspForms(F, 5*w - 3).newforms()[0].hecke_eigenvalue_field()
+            Rational Field
+            sage: HilbertCuspForms(F, 3*w + 7).newforms()[0].hecke_eigenvalue_field()
+            Number Field in e with defining polynomial x^2 - x - 1
+
+        At the level `(17)` there are newforms of dimensions 1 and 4. The
+        Hecke eigenvalue field of the second one is given by `t^4 - 6t^2 -
+        2t + 5`, as in Voight's slides (see the test data)::
+
+            sage: f, g = HilbertCuspForms(F, 17).newforms()
+            sage: f.dimension(), g.dimension()
+            (1, 4)
+            sage: g.hecke_eigenvalue_field()
+            Number Field in e with defining polynomial x^4 - 6*x^2 - 2*x + 5
+        """
+        f = self._polynomial
+        if f.degree() == 1:
+            return QQ
+        return NumberField(f.parent()(pari(f).polredabs()), 'e')
+
+    @cached_method
+    def _eigenvector(self):
+        r"""
+        Return an eigenvector of the Hecke operators on the module of
+        ``self``, with entries in the Hecke eigenvalue field.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: f, = HilbertCuspForms(F, 3*w + 7).newforms()
+            sage: v = f._eigenvector()
+            sage: v * f._operator == f._polynomial.roots(v.base_ring())[0][0] * v
+            True
+        """
+        K = self.hecke_eigenvalue_field()
+        alpha = self._polynomial.roots(K, multiplicities=False)[0]
+        A = self._operator.change_ring(K) - alpha
+        return A.left_kernel().basis()[0]
+
+    def coefficient(self, n):
+        r"""
+        Return the coefficient `a(\mathfrak n)` of ``self``: its eigenvalue
+        for `T_\mathfrak n`.
+
+        INPUT:
+
+        - ``n`` -- a nonzero integral ideal coprime to the level, or a
+          generator of it
+
+        OUTPUT: an element of :meth:`hecke_eigenvalue_field`
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt 5)` at the level `(5w - 3)`, `a((4)) = a((2))^2 -
+        N((2)) = 9 - 4 = 5`::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: f, = HilbertCuspForms(F, 5*w - 3).newforms()
+            sage: f.coefficient(4), f.coefficient(1)
+            (5, 1)
+            sage: f.coefficient(10*w - 6)
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: only the coefficients at ideals coprime to the level are available so far
+        """
+        n = self._space._field.ideal(n)
+        if n.is_integral() and not n.is_zero() and not n.is_coprime(self._space._level):
+            raise NotImplementedError("only the coefficients at ideals coprime "
+                                      "to the level are available so far")
+        n = self._space._check_index(n)
+        if n not in self._eigenvalues:
+            v = self._eigenvector()
+            T = _restrict(self._space.hecke_matrix(n), self._module)
+            u = v * T.change_ring(v.base_ring())
+            i = next(i for i, c in enumerate(v) if c)
+            self._eigenvalues[n] = u[i] / v[i]
+        return self._eigenvalues[n]
+
+    def hecke_eigenvalue(self, p):
+        r"""
+        Return the eigenvalue of `T_P` on ``self``, for a prime `P` that does
+        not divide the level.
+
+        INPUT:
+
+        - ``p`` -- a prime ideal of `\ZZ_F`, or a generator of it
+
+        OUTPUT: an element of :meth:`hecke_eigenvalue_field`
+
+        EXAMPLES:
+
+        The two forms of level `(3w + 7)` over `\QQ(\sqrt 5)` have the
+        eigenvalues `-1 \pm \sqrt 5` at `(2)` ([DV2013]_, Example 4.4)::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: f, = HilbertCuspForms(F, 3*w + 7).newforms()
+            sage: a = f.hecke_eigenvalue(2); a.minpoly()
+            x^2 + 2*x - 4
+            sage: a in [2*f.hecke_eigenvalue_field().gen() - 2, -2*f.hecke_eigenvalue_field().gen()]
+            True
+
+        TESTS:
+
+        The eigenvalues of the LMFDB newforms in the test data, at the primes
+        of the data that do not divide the level (the first 24 primes, for
+        the first three)::
+
+            sage: from hilbert_modular_forms.tests.known_values import EIGENVALUES
+            sage: for e in EIGENVALUES:
+            ....:     if not e.label.startswith('2.2.5.1-'):
+            ....:         continue
+            ....:     N = F.ideal([F(g) for g in e.level])
+            ....:     g, = HilbertCuspForms(F, N).newforms()
+            ....:     values = [(F.ideal([F(c) for c in p]), QQ(v)) for p, v in e.eigenvalues]
+            ....:     values = [(P, v) for P, v in values if P.is_coprime(N)]
+            ....:     print(e.label, len(values), all(g.hecke_eigenvalue(P) == v for P, v in values))
+            2.2.5.1-31.1-a 23 True
+            2.2.5.1-41.2-a 23 True
+            2.2.5.1-45.1-a 22 True
+            2.2.5.1-31.2-a 5 True
+        """
+        P = self._space._field.ideal(p)
+        if not P.is_prime():
+            raise ValueError(f"{P} is not a prime ideal")
+        if not P.is_coprime(self._space._level):
+            raise NotImplementedError("the eigenvalues at the primes that divide "
+                                      "the level are not available yet")
+        return self.coefficient(P)
 
     def hecke_polynomial(self, n, var='x'):
         r"""
-        Return the characteristic polynomial of `T_\mathfrak n`.
+        Return the characteristic polynomial of `T_\mathfrak n` on ``self``
+        and its Galois conjugates: the product of `x - \sigma(a(\mathfrak
+        n))` over the embeddings `\sigma` of the Hecke eigenvalue field.
 
         INPUT:
 
@@ -583,21 +2275,66 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, SageObject):
           generator of it
         - ``var`` -- (default: ``'x'``) the name of the variable
 
-        EXAMPLES:
-
-        The eigenvalues at `(2)` of the two forms of level `(3w + 7)` over
-        `\QQ(\sqrt 5)` are `-1 \pm \sqrt 5` ([DV2013]_, Example 4.4)::
+        EXAMPLES::
 
             sage: from hilbert_modular_forms import HilbertCuspForms
             sage: x = polygen(QQ, 'x')
             sage: F.<w> = NumberField(x^2 - x - 1)
-            sage: S = HilbertCuspForms(F, 3*w + 7)
-            sage: S.hecke_polynomial(2)
-            x^2 + 2*x - 4
-            sage: S.hecke_polynomial(F.ideal(2*w - 1), 'T')
-            T^2 + T - 11
+            sage: f, = HilbertCuspForms(F, 3*w + 7).newforms()
+            sage: f.hecke_polynomial(4)
+            x^2 - 4*x - 16
+            sage: f.hecke_polynomial(4) == f.coefficient(4).charpoly()
+            True
         """
-        return self.hecke_matrix(n).charpoly(var)
+        n = self._space._check_index(n)
+        return _restrict(self._space.hecke_matrix(n), self._module).charpoly(var)
+
+    def __eq__(self, other):
+        r"""
+        Return whether ``self`` and ``other`` are the same newform.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: f, g, h, k = HilbertCuspForms(F, 3).newforms()
+            sage: f == f, f == g
+            (True, False)
+        """
+        return (isinstance(other, HilbertNewform)
+                and self._space is other._space
+                and self._module == other._module)
+
+    def __ne__(self, other):
+        r"""
+        Return whether ``self`` and ``other`` differ.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: f, = HilbertCuspForms(F, 3*w + 7).newforms()
+            sage: f != f
+            False
+        """
+        return not self == other
+
+    def __hash__(self):
+        r"""
+        Return a hash of ``self``.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: f, = HilbertCuspForms(F, 3*w + 7).newforms()
+            sage: hash(f) == hash(HilbertCuspForms(F, 3*w + 7).newforms()[0])
+            True
+        """
+        return hash((self._space, self._module.basis_matrix()))
 
 
 class HilbertHeckeOperator(SageObject):
@@ -609,7 +2346,8 @@ class HilbertHeckeOperator(SageObject):
 
     INPUT:
 
-    - ``space`` -- a :class:`HilbertCuspFormsAmbient`
+    - ``space`` -- a :class:`HilbertCuspFormsAmbient` or a
+      :class:`HilbertCuspFormsSubspace`
     - ``matrix`` -- the matrix of the operator, as in
       :meth:`HilbertCuspFormsAmbient.hecke_matrix`
     - ``index`` -- (default: ``None``) the ideal `\mathfrak n` if the
@@ -629,17 +2367,22 @@ class HilbertHeckeOperator(SageObject):
         sage: S = HilbertCuspForms(F, 3*w + 7)
         sage: T2, T3 = S.hecke_operator(2), S.hecke_operator(3)
         sage: T2 * T3
-        Hecke operator T_(6) on Hilbert cusp forms of weight 2 and level (3*w + 7) over Number Field in w with defining polynomial x^2 - x - 1
+        Hecke operator T_(6) on Hilbert cusp forms of weight 2 and level (7*w - 4) over Number Field in w with defining polynomial x^2 - x - 1
         sage: T2 * T3 == S.hecke_operator(6)
         True
         sage: T2^2 - 4 == S.hecke_operator(4)
         True
         sage: A = T2 + 2*T3; A
-        Hecke operator on Hilbert cusp forms of weight 2 and level (3*w + 7) over Number Field in w with defining polynomial x^2 - x - 1
+        Hecke operator on Hilbert cusp forms of weight 2 and level (7*w - 4) over Number Field in w with defining polynomial x^2 - x - 1
         sage: A.index() is None
         True
         sage: A.matrix() == T2.matrix() + 2 * T3.matrix()
         True
+
+    Operators on subspaces work in the same way::
+
+        sage: S.new_subspace().hecke_operator(2).charpoly()
+        x^2 + 2*x - 4
 
     TESTS::
 
@@ -781,7 +2524,7 @@ class HilbertHeckeOperator(SageObject):
             ...
             ValueError: the operators act on different spaces
         """
-        if other._space is not self._space:
+        if other._space != self._space:
             raise ValueError("the operators act on different spaces")
 
     def _as_operator(self, other):
@@ -954,7 +2697,7 @@ class HilbertHeckeOperator(SageObject):
         """
         if not isinstance(other, HilbertHeckeOperator):
             return False
-        return self._space is other._space and self._matrix == other._matrix
+        return self._space == other._space and self._matrix == other._matrix
 
     def __ne__(self, other):
         r"""

@@ -688,6 +688,78 @@ class TotallyRealFieldData(UniqueRepresentation, SageObject):
                         break
         return products
 
+    def normalized_ideal(self, I):
+        r"""
+        Return the ideal ``I``, written with generators that depend only on
+        the ideal.
+
+        Equal ideals can be written with different generators, and Sage
+        prints an ideal with the generators it was made from. The objects that
+        are unique for each level use this method, so that their output does
+        not depend on the generators given first.
+
+        The generators are those that PARI's ``bnfisprincipal`` finds from the
+        Hermite normal form of the ideal: one small generator if the ideal is
+        principal, two otherwise. The sign of a single generator is then
+        chosen so that its last nonzero coordinate in the power basis is
+        positive. The zero ideal is returned unchanged.
+
+        INPUT:
+
+        - ``I`` -- a fractional ideal of `F`, or a generator of it
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt 5)`, `(-5w + 2) = (5w - 2)` and `(3w + 7) = (7w -
+        4)`::
+
+            sage: from hilbert_modular_forms import TotallyRealFieldData
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: K = TotallyRealFieldData(F)
+            sage: [K.normalized_ideal(g) for g in [-5*w + 2, 5*w - 2, 3*w + 7, w^5*(7*w - 4)]]
+            [Fractional ideal (5*w - 2), Fractional ideal (5*w - 2),
+             Fractional ideal (7*w - 4), Fractional ideal (7*w - 4)]
+            sage: K.normalized_ideal(-7), K.normalized_ideal(1)
+            (Fractional ideal (7), Fractional ideal (1))
+
+        Since `w` is a unit, `(w/2) = (1/2)`::
+
+            sage: K.normalized_ideal(w/2)
+            Fractional ideal (1/2)
+
+        A prime that is not principal::
+
+            sage: L.<a> = NumberField(x^2 - 10)
+            sage: TotallyRealFieldData(L).normalized_ideal(L.ideal(3, a + 4))
+            Fractional ideal (3, a + 1)
+
+        TESTS:
+
+        The result depends only on the ideal, also when the unit group has
+        rank 2::
+
+            sage: C.<c> = NumberField(x^3 - x^2 - 2*x + 1)
+            sage: K = TotallyRealFieldData(C)
+            sage: u, v = [C(e) for e in C.unit_group().fundamental_units()]
+            sage: g = c^2 + c - 2
+            sage: len({K.normalized_ideal(s * u^i * v^j * g).gens()
+            ....:      for s in [1, -1] for i in range(-2, 3) for j in range(-2, 3)})
+            1
+            sage: K.normalized_ideal(0)
+            Ideal (0) of Number Field in c with defining polynomial x^3 - x^2 - 2*x + 1
+        """
+        F = self._F
+        I = F.ideal(I)
+        if I.is_zero():
+            return I
+        gens = F.ideal(I.basis()).gens_reduced()
+        if len(gens) > 1:
+            return F.ideal(gens)
+        g = gens[0]
+        last = next(c for c in reversed(g.list()) if c)
+        return F.ideal(-g if last < 0 else g)
+
     def totally_positive_generator(self, I):
         r"""
         Return a totally positive generator of the ideal ``I``, or ``None``

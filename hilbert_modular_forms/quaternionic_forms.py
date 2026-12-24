@@ -229,9 +229,15 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             sage: B = QuaternionAlgebra(F, -1, -1)
             sage: QuaternionicModularForms(B, 2) is QuaternionicModularForms(B, F.ideal(2), [2, 2])
             True
+
+        The level is written with generators that depend only on the ideal
+        (see :meth:`~hilbert_modular_forms.field.TotallyRealFieldData.normalized_ideal`)::
+
+            sage: QuaternionicModularForms(B, 3*w + 7).level()
+            Fractional ideal (7*w - 4)
         """
         F = B.base_ring()
-        N = F.ideal(N)
+        N = TotallyRealFieldData(F).normalized_ideal(N)
         k = weight_tuple(F, k)
         return super().__classcall__(cls, B, N, k)
 

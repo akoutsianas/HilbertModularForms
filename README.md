@@ -6,14 +6,15 @@ ideals, new subspaces, newforms and their Hecke eigenvalues. It follows the
 definite (Brandt matrix) method of Dembélé, Dembélé–Donnelly and Dembélé–Voight,
 the method behind Magma's `HilbertCuspForms`.
 
-**Status:** Phases 0 to 3 of the plan are done: the package skeleton, the
+**Status:** Phases 0 to 4 of the plan are done: the package skeleton, the
 test data, the arithmetic of totally real fields (class groups and narrow
 class groups, totally positive units and generators, ζ_F(−1) and Eichler's
 mass formula), quaternion algebras over them (maximal and Eichler orders,
-ideals, splittings, unit groups and classes of right ideals), and the spaces
+ideals, splittings, unit groups and classes of right ideals), the spaces
 S_2(N) of Hilbert cusp forms of parallel weight 2 over fields of even degree,
-with their Hecke operators T_n. New subspaces and newforms come next (Phase
-4); see `PLAN.md`.
+with their Hecke operators T_n, and their old and new subspaces, their
+decomposition and their newforms. Higher weights come next (Phase 5); see
+`PLAN.md`.
 
 ## Example: Hilbert cusp forms
 
@@ -30,6 +31,32 @@ with their Hecke operators T_n. New subspaces and newforms come next (Phase
     sage: HilbertCuspForms(F, 99).dimension()       # as in Magma
     215
 
+## Example: newforms
+
+The two forms of level 3w + 7 make one newform and its Galois conjugate,
+with eigenvalues in Q(√5):
+
+    sage: f, = S.newforms()
+    sage: f.hecke_eigenvalue_field()
+    Number Field in e with defining polynomial x^2 - x - 1
+    sage: f.hecke_eigenvalue(2).minpoly()
+    x^2 + 2*x - 4
+
+The newform 2.2.5.1-31.1-a of the LMFDB:
+
+    sage: f, = HilbertCuspForms(F, 5*w - 2).newforms()
+    sage: [f.hecke_eigenvalue(p) for p in [2, 2*w - 1, 3, 3*w - 2, 3*w - 1]]
+    [-3, -2, 2, 4, -4]
+
+At the level 2(5w − 3), of norm 124, the form of level 5w − 3 gives two old
+forms, and there is one new form:
+
+    sage: S = HilbertCuspForms(F, 2*(5*w - 3))
+    sage: S.dimension(), S.old_subspace().dimension(), S.new_subspace().dimension()
+    (3, 2, 1)
+    sage: [(V.dimension(), V.newform().level().norm()) for V in S.decomposition()]
+    [(2, 31), (1, 124)]
+
 When the class group of F is not trivial, the space also contains forms
 whose central character is a nontrivial character of the class group, as in
 Magma and the LMFDB. The option `trivial_central_character=True` leaves them
@@ -40,6 +67,8 @@ out:
     18
     sage: HilbertCuspForms(L, 3, trivial_central_character=True).dimension()
     14
+    sage: [f.dimension() for f in HilbertCuspForms(L, 3).newforms()]    # as in the LMFDB
+    [2, 2, 3, 3]
 
 ## Example: the field and the quaternions
 
@@ -107,7 +136,9 @@ to the code need no new install.
   the functions on a totally definite quaternion algebra from which the cusp
   forms are computed, with their Hecke operators.
 - `hilbert_modular_forms/hilbert_cusp_forms.py`: `HilbertCuspForms`, the
-  spaces of Hilbert cusp forms, and `HilbertHeckeOperator`.
+  spaces of Hilbert cusp forms, their subspaces `HilbertCuspFormsSubspace`
+  (for example the new and old subspaces), the newforms `HilbertNewform`, and
+  the Hecke operators `HilbertHeckeOperator`.
 - `hilbert_modular_forms/tests/known_values.py`: published values that the
   tests check, each with its source.
 
