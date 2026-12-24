@@ -1,5 +1,5 @@
 r"""
-Quaternionic modular forms of weight 2
+Quaternionic modular forms
 
 Let `B` be a totally definite quaternion algebra over a totally real field
 `F`, with discriminant `\mathfrak D`, let `\mathcal O` be a maximal order of
@@ -47,6 +47,29 @@ returned by :meth:`~QuaternionicModularForms.points`, and the Hecke
 matrices act on the right on these vectors. In weight 2 each column of
 `T_P` adds up to `N(P) + 1`.
 
+In a weight `k = (k_1, \ldots, k_n)` other than parallel weight 2, the
+forms take values in the representation `W_k` of `B^\times`
+(:class:`~hilbert_modular_forms.weight.WeightRepresentation`), and
+`f(i, \gamma x) = f(i, x)\rho(\gamma)^{-1}` for `\gamma \in \Gamma_i`.
+So a form is given by its values at one point `x` of each orbit, which lie
+in the invariants `W_k^{\Gamma_x}` of the stabilizer, and the space is the
+sum of these invariants ([Dem2005]_, Definition 3.2). The Hecke operators
+become
+
+.. MATH::
+
+    (T_P f)(i, x) = \sum_{(j, \alpha)} f(j, \alpha^{-1} x)\,
+    \rho(\bar\alpha).
+
+Here `\rho(\bar\alpha)` is `\rho(\alpha)^{-1}` times the scalar
+`N(\mathrm{nrd}\,\alpha)^{w-2}`, with `w = \max_i k_i`. This scalar makes
+the eigenvalues those of the usual normalization of Hilbert modular forms,
+with `|a_P| \leq 2 N(P)^{(w-1)/2}` and `T_{P^2} = T_P^2 - N(P)^{w-1}` when
+`P` is principal. In parallel weight the matrices are rational; in other
+weights they have entries in the field of
+:meth:`~hilbert_modular_forms.weight.WeightRepresentation.base_ring`. There is
+no Eisenstein part in these weights: all the forms are cuspidal.
+
 EXAMPLES:
 
 Over `\QQ(\sqrt 5)` at the level `(5w - 3)` of norm 31, the set `X` has two
@@ -73,6 +96,18 @@ level `(5w - 3)`::
     sage: M.cuspidal_subspace().dimension()
     1
 
+In weight `(2, 4)` the representation has dimension 3, and the units act
+on it as rotations. At the level `(w + 3)` of norm 11 there is one point,
+whose stabilizer has order 5 and fixes the line of its axis, so the
+dimension is 1, as in [Dem2005]_, Example 3.5. At the level `(5w - 3)` the
+two stabilizers fix one line each::
+
+    sage: QuaternionicModularForms(B, 5*w - 3, [2, 4]).dimension()
+    2
+    sage: M = QuaternionicModularForms(B, w + 3, [2, 4])
+    sage: M.stabilizer_orders(), M.dimension()
+    ((5,), 1)
+
 REFERENCES:
 
 - [Dem2005] L. Dembélé, *Explicit computations of Hilbert modular forms on
@@ -94,58 +129,14 @@ from sage.structure.unique_representation import UniqueRepresentation
 from hilbert_modular_forms.field import TotallyRealFieldData
 from hilbert_modular_forms.projective_line import ProjectiveLineNF
 from hilbert_modular_forms.quaternion import maximal_order
-
-
-def weight_tuple(F, k):
-    r"""
-    Return the weight ``k`` as a tuple `(k_1, \ldots, k_n)`, one entry for
-    each real place of `F`, after checking it.
-
-    INPUT:
-
-    - ``F`` -- a totally real field of degree `n`
-    - ``k`` -- an integer (parallel weight) or a list of `n` integers, in
-      the order of ``F.real_embeddings()``
-
-    Every `k_i` must be at least 2, and all must have the same parity.
-
-    EXAMPLES::
-
-        sage: from hilbert_modular_forms.quaternionic_forms import weight_tuple
-        sage: x = polygen(QQ, 'x')
-        sage: F.<w> = NumberField(x^2 - x - 1)
-        sage: weight_tuple(F, 2), weight_tuple(F, [2, 4])
-        ((2, 2), (2, 4))
-        sage: weight_tuple(F, [2, 3])
-        Traceback (most recent call last):
-        ...
-        ValueError: the weights must all have the same parity
-        sage: weight_tuple(F, 1)
-        Traceback (most recent call last):
-        ...
-        ValueError: the weights must be at least 2
-        sage: weight_tuple(F, [2, 2, 2])
-        Traceback (most recent call last):
-        ...
-        ValueError: the weight needs 2 entries, one for each real place
-    """
-    n = F.degree()
-    if k in ZZ:
-        k = [k] * n
-    k = tuple(ZZ(t) for t in k)
-    if len(k) != n:
-        raise ValueError(f"the weight needs {n} entries, one for each real place")
-    if any(t < 2 for t in k):
-        raise ValueError("the weights must be at least 2")
-    if len(set(t % 2 for t in k)) > 1:
-        raise ValueError("the weights must all have the same parity")
-    return k
+from hilbert_modular_forms.weight import WeightRepresentation, weight_tuple
 
 
 class QuaternionicModularForms(UniqueRepresentation, SageObject):
     r"""
-    The space `M_2^B(\mathfrak N)` of quaternionic modular forms of weight 2
-    and level `\mathfrak N` on a totally definite quaternion algebra `B`.
+    The space `M_k^B(\mathfrak N)` of quaternionic modular forms of weight
+    `k` and level `\mathfrak N` on a totally definite quaternion algebra
+    `B`.
 
     INPUT:
 
@@ -153,8 +144,10 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
       field `F`
     - ``N`` -- a nonzero integral ideal of `\ZZ_F` coprime to the
       discriminant of `B`, or a generator of it
-    - ``k`` -- (default: 2) the weight; only parallel weight 2 is available
-      so far
+    - ``k`` -- (default: 2) the weight: an integer (parallel weight) or a
+      list with one entry for each real place of `F`, in the order of
+      ``F.real_embeddings()``. All entries must be even; odd weights are
+      not available yet.
 
     The space is made once for each ``(B, N, k)``. It uses the maximal order
     ``maximal_order(B)`` and its classes of right ideals, which all levels
@@ -176,7 +169,7 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
         (x - 5) * (x^2 + 2*x - 4)
 
     Over `\QQ`, as a field of degree 1, the spaces are Sage's Brandt
-    modules::
+    modules. In weight 2 they are::
 
         sage: Q = NumberField(x - 1, 'b')
         sage: for p, N, q in [(11, 1, 2), (23, 1, 3), (2, 7, 5), (5, 13, 3)]:
@@ -187,6 +180,22 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
         23 1 3 True
         2 7 2 True
         5 13 6 True
+
+    In higher weight, the Jacquet--Langlands correspondence gives the
+    classical newforms of level `pN` and weight `k` that are new at `p`,
+    and no Eisenstein series::
+
+        sage: for p, N, k in [(11, 1, 4), (11, 1, 6), (5, 2, 4), (7, 1, 8), (2, 3, 4)]:
+        ....:     B = QuaternionAlgebra(Q, *QuaternionAlgebra(p).invariants())
+        ....:     M = QuaternionicModularForms(B, N, k)
+        ....:     S = CuspForms(p * N, k).new_subspace(p)
+        ....:     q = next(q for q in primes(3, 20) if (p * N) % q)
+        ....:     print(p, N, k, M.dimension(), S.dimension(), M.hecke_matrix(q).charpoly() == S.hecke_polynomial(q))
+        11 1 4 2 2 True
+        11 1 6 4 4 True
+        5 2 4 3 3 True
+        7 1 8 3 3 True
+        2 3 4 1 1 True
 
     The points of `X` are the classes of right ideals of the Eichler order
     of level `\mathfrak N`, and `T_P` is their Brandt matrix. Over
@@ -207,10 +216,10 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
 
         sage: QuaternionicModularForms(B, 5*w - 3) is QuaternionicModularForms(B, F.ideal(5*w - 3))
         True
-        sage: QuaternionicModularForms(B, 2, 4)
+        sage: QuaternionicModularForms(B, 2, 3)
         Traceback (most recent call last):
         ...
-        NotImplementedError: only parallel weight 2 is available so far
+        NotImplementedError: only even weights are available so far
         sage: QuaternionicModularForms(QuaternionAlgebra(Q, -1, -11), 11)
         Traceback (most recent call last):
         ...
@@ -253,8 +262,8 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             sage: M = QuaternionicModularForms(QuaternionAlgebra(F, -1, -1), 5*w - 3)
             sage: TestSuite(M).run()
         """
-        if any(t != 2 for t in k):
-            raise NotImplementedError("only parallel weight 2 is available so far")
+        if any(t % 2 for t in k):
+            raise NotImplementedError("only even weights are available so far")
         if N.is_zero() or not N.is_integral():
             raise ValueError("the level must be a nonzero integral ideal")
         if not N.is_coprime(B.discriminant()):
@@ -267,6 +276,9 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
         self._order = O
         self._level = N
         self._weight = k
+        self._weight_representation = WeightRepresentation(B, k)
+        if self._weight_representation.is_trivial():
+            self._weight_representation = None
         self._field_data = TotallyRealFieldData(F)
         classes = O.right_ideal_classes()
         if not all(I.norm().is_coprime(N) for I in classes):
@@ -282,7 +294,10 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
         else:
             self._splitting = O.local_splitting(N)
             self._scales = [I.norm().element_1_mod(N) for I in classes]
-        self._compute_points()
+        if self._weight_representation is None:
+            self._compute_points()
+        else:
+            self._compute_points_with_weight()
 
     def _compute_points(self):
         r"""
@@ -319,6 +334,79 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
                 self._points.append((i, orbit[0]))
                 self._stabilizer_orders.append(G.order() // len(orbit))
             self._point_index.append(index)
+
+    def _compute_points_with_weight(self):
+        r"""
+        Compute the orbits of the groups `\Gamma_i` on the projective line,
+        and the invariants of their stabilizers, in a weight other than
+        parallel weight 2.
+
+        Besides what :meth:`_compute_points` sets, this sets
+        ``self._elements``, the list of the elements of each `\Gamma_i`;
+        ``self._transversal``, whose entry ``i`` maps the number of every
+        point `y` of the projective line to the position of an element
+        `\gamma` of `\Gamma_i` with `y = \gamma x`, where `x` is the point
+        of its orbit in ``self._points``; ``self._invariants``, the echelon
+        basis matrices of the invariants `W_k^{\Gamma_x}` of the
+        stabilizers; and ``self._offsets``, the positions of the first
+        coordinate of each point in the vectors of the space.
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt 5)` at the level `(w + 3)`, of norm 11, the 12
+        points of the projective line form one orbit of `A_5`, whose
+        stabilizer of order 5 fixes a line of `W_{(2, 4)}`::
+
+            sage: from hilbert_modular_forms import QuaternionicModularForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: M = QuaternionicModularForms(QuaternionAlgebra(F, -1, -1), w + 3, [2, 4])
+            sage: M._points, M._offsets, [E.nrows() for E in M._invariants]
+            ([(0, 0)], [0, 1], [1])
+            sage: G = M._elements[0]
+            sage: P1 = M.projective_line()
+            sage: all(P1.apply(M._matrix(0, G[g]), 0) == y
+            ....:     for y, g in enumerate(M._transversal[0]))
+            True
+        """
+        P1 = self._projective_line
+        W = self._weight_representation
+        self._points = []
+        self._stabilizer_orders = []
+        self._point_index = []
+        self._elements = []
+        self._transversal = []
+        self._invariants = []
+        for i, G in enumerate(self._classes.unit_groups()):
+            elements = G.list()
+            if self._splitting is None:
+                local = None
+            else:
+                local = [P1._local_matrices(self._matrix(i, g)) for g in elements]
+            index = [None] * P1.cardinality()
+            transversal = [None] * P1.cardinality()
+            for m in range(P1.cardinality()):
+                if index[m] is not None:
+                    continue
+                stabilizer = []
+                for position, g in enumerate(elements):
+                    y = 0 if local is None else P1._image(local[position], m)
+                    if index[y] is None:
+                        index[y] = len(self._points)
+                        transversal[y] = position
+                    if y == m:
+                        stabilizer.append(g)
+                self._points.append((i, m))
+                self._stabilizer_orders.append(len(stabilizer))
+                E = W.invariants(stabilizer).echelonized_basis_matrix()
+                E.set_immutable()
+                self._invariants.append(E)
+            self._point_index.append(index)
+            self._transversal.append(transversal)
+            self._elements.append(elements)
+        self._offsets = [0]
+        for E in self._invariants:
+            self._offsets.append(self._offsets[-1] + E.nrows())
 
     def _matrix(self, i, x):
         r"""
@@ -478,7 +566,9 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
 
     def dimension(self):
         r"""
-        Return the dimension, the number of points of `X`.
+        Return the dimension: in weight 2 the number of points of `X`, and
+        in general the sum of the dimensions of the invariants
+        `W_k^{\Gamma_x}` of the stabilizers of the points.
 
         EXAMPLES:
 
@@ -496,13 +586,67 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             4
             sage: sum(1/QQ(e) for e in M.stabilizer_orders()) == 144/60
             True
+
+        In weight `(2, 4)` at the level `(30)` of norm 900, two of the 26
+        points have stabilizers of order 2, each with invariants of dimension
+        1, and the other 24 have trivial stabilizers, so the dimension is
+        `24 \cdot 3 + 1 + 1 = 74` ([Dem2005]_, Example 3.7)::
+
+            sage: M = QuaternionicModularForms(QuaternionAlgebra(F, -1, -1), 30, [2, 4])
+            sage: sorted(M.stabilizer_orders()), M.dimension()
+            ([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2], 74)
         """
-        return len(self._points)
+        if self._weight_representation is None:
+            return len(self._points)
+        return self._offsets[-1]
+
+    def base_ring(self):
+        r"""
+        Return the field of the values of the forms and of the entries of
+        the Hecke matrices.
+
+        It is `\QQ` in parallel weight, and otherwise the field of
+        :meth:`~hilbert_modular_forms.weight.WeightRepresentation.base_ring`;
+        over a quadratic field in non-parallel weight this is `F`.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import QuaternionicModularForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: B = QuaternionAlgebra(F, -1, -1)
+            sage: QuaternionicModularForms(B, 1, 4).base_ring()
+            Rational Field
+            sage: QuaternionicModularForms(B, w + 3, [2, 4]).base_ring() is F
+            True
+        """
+        if self._weight_representation is None:
+            return QQ
+        return self._weight_representation.base_ring()
+
+    def weight_representation(self):
+        r"""
+        Return the representation `W_k` in which the forms take their
+        values.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import QuaternionicModularForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: QuaternionicModularForms(QuaternionAlgebra(F, -1, -1), 1, [2, 4]).weight_representation()
+            Weight representation of weight (2, 4) and dimension 3 over Number Field in w with defining polynomial x^2 - x - 1
+        """
+        return WeightRepresentation(self._algebra, self._weight)
 
     def free_module(self):
         r"""
-        Return the vector space `\QQ^m` of the forms, written as vectors of
-        values at the `m` points of `X`.
+        Return the vector space `K^m` of the forms, where `K` is
+        :meth:`base_ring`.
+
+        In weight 2, a form is the vector of its values at the `m` points of
+        `X`; in general, of the coordinates of its values at the points of
+        `X` in the echelon bases of the invariants of the stabilizers.
 
         EXAMPLES::
 
@@ -512,12 +656,13 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             sage: QuaternionicModularForms(QuaternionAlgebra(F, -1, -1), 5*w - 3).free_module()
             Vector space of dimension 2 over Rational Field
         """
-        return VectorSpace(QQ, self.dimension())
+        return VectorSpace(self.base_ring(), self.dimension())
 
     def basis(self):
         r"""
-        Return the basis of the forms that take the value 1 at one point of
-        `X` and 0 at the others.
+        Return the standard basis of :meth:`free_module`. In weight 2 these
+        are the forms that take the value 1 at one point of `X` and 0 at the
+        others.
 
         EXAMPLES::
 
@@ -588,7 +733,17 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             sage: T = M.hecke_matrix(2)
             sage: T * D == D * T.transpose()
             True
+
+        TESTS::
+
+            sage: QuaternionicModularForms(QuaternionAlgebra(F, -1, -1), 1, 4).inner_product_matrix()
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: the inner product is only available in parallel weight 2
         """
+        if self._weight_representation is not None:
+            raise NotImplementedError("the inner product is only available in "
+                                      "parallel weight 2")
         D = matrix(QQ, self.dimension(), self.dimension(),
                    {(m, m): QQ(1) / e for m, e in enumerate(self._stabilizer_orders)})
         D.set_immutable()
@@ -645,6 +800,8 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             [1 0]
             [0 1]
         """
+        if self._weight_representation is not None:
+            return self._point_map_with_weight(pairs)
         P1 = self._projective_line
         m = self.dimension()
         T = matrix(ZZ, m, m, sparse=True)
@@ -661,6 +818,73 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
                     y = P1._image(local[key], x)
                 T[self._point_index[j][y], target] += 1
         return T.dense_matrix().change_ring(QQ)
+
+    def _point_map_with_weight(self, pairs):
+        r"""
+        Return the matrix of the operator `f \mapsto \sum f(j, \alpha^{-1}
+        x)\rho(\bar\alpha)`, in a weight other than parallel weight 2.
+
+        See :meth:`_point_map` for ``pairs``. If `\alpha^{-1} x = \gamma y`,
+        where `y` is the point of its orbit in ``self._points`` and `\gamma
+        \in \Gamma_j`, then `f(j, \alpha^{-1} x) = f(j, y)\rho(\bar\gamma)`,
+        since `\rho(\gamma)^{-1} = \rho(\bar\gamma)` for the units
+        `\gamma`. The block of the matrix from the point `y` to the point
+        `x` is `E_y \rho(\bar\gamma)\rho(\bar\alpha)`, restricted to the
+        pivot columns of `E_x`, where `E_x` and `E_y` are the echelon bases
+        of the invariants.
+
+        EXAMPLES:
+
+        With one pair for each class, the identity map gives the identity
+        matrix::
+
+            sage: from hilbert_modular_forms import QuaternionicModularForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: B = QuaternionAlgebra(F, -1, -1)
+            sage: M = QuaternionicModularForms(B, 11, 4)
+            sage: M._point_map([[(0, B.one())]]) == 1
+            True
+        """
+        P1 = self._projective_line
+        W = self._weight_representation
+        K = W.base_ring()
+        m = self.dimension()
+        offsets = self._offsets
+        blocks = {}
+        local = {}
+        units = {}
+        for target, (i, x) in enumerate(self._points):
+            E = self._invariants[target]
+            if not E.nrows():
+                continue
+            pivots = E.pivots()
+            for position, (j, alpha) in enumerate(pairs[i]):
+                key = (i, position)
+                if key not in local:
+                    if self._splitting is None:
+                        L = None
+                    else:
+                        L = P1._local_matrices(self._matrix(j, alpha.conjugate()))
+                    local[key] = (L, W.action(alpha.conjugate()))
+                L, A = local[key]
+                y = 0 if L is None else P1._image(L, x)
+                source = self._point_index[j][y]
+                D = self._invariants[source]
+                if not D.nrows():
+                    continue
+                g = self._transversal[j][y]
+                if (j, g) not in units:
+                    units[j, g] = W.action(self._elements[j][g].conjugate())
+                block = (D * units[j, g] * A).matrix_from_columns(pivots)
+                if (source, target) in blocks:
+                    blocks[source, target] += block
+                else:
+                    blocks[source, target] = block
+        T = matrix(K, m, m)
+        for (source, target), block in blocks.items():
+            T.set_block(offsets[source], offsets[target], block)
+        return T
 
     @cached_method
     def _hecke_matrix_prime(self, P):
@@ -690,8 +914,11 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
 
         It maps a function `f` to `x \mapsto f(x\mathfrak a)`; on the points
         of `X` it comes from `I \mapsto \mathfrak a I` on the right ideals.
-        It is a permutation matrix, and it depends only on the class of
-        `\mathfrak a` in the class group of `F`.
+        In weight 2 it is a permutation matrix, and it depends only on the
+        class of `\mathfrak a` in the class group of `F`. In general it is
+        normalized like the Hecke operators (see the top of this module), so
+        that a principal ideal `\mathfrak a` acts as `N(\mathfrak a)^{w-2}`,
+        where `w` is the largest entry of the weight.
 
         EXAMPLES:
 
@@ -707,6 +934,14 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             (False, True)
             sage: M.central_operator(F.ideal(3)) == 1
             True
+
+        In parallel weight 4, the square of `S_{(3, w)}` is `S_{(3)}`, which
+        is `N((3))^2 = 81`::
+
+            sage: M = QuaternionicModularForms(QuaternionAlgebra(F, -1, -1), 1, 4)
+            sage: S = M.central_operator(F.ideal(3, w))
+            sage: S^2 == 81, M.central_operator(F.ideal(3)) == 81
+            (True, True)
         """
         a = self._check_coprime(a)
         classes = self._classes
@@ -765,7 +1000,7 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
         """
         n = self._check_coprime(n)
         m = self.dimension()
-        T = identity_matrix(QQ, m)
+        T = identity_matrix(self.base_ring(), m)
         for P, e in n.factor():
             T *= self._hecke_matrix_prime_power(P, e)
         T.set_immutable()
@@ -788,7 +1023,7 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
         """
         m = self.dimension()
         if e == 0:
-            return identity_matrix(QQ, m)
+            return identity_matrix(self.base_ring(), m)
         T = self._hecke_matrix_prime(P)
         if e == 1:
             return T
@@ -802,7 +1037,10 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
     def trivial_character_subspace(self):
         r"""
         Return the subspace of the forms with trivial central character: the
-        functions fixed by every central operator.
+        forms on which every central operator `S_\mathfrak a` acts as
+        `N(\mathfrak a)^{w-2}`, where `w` is the largest entry of the
+        weight (so in weight 2, the functions fixed by every central
+        operator).
 
         The central character of a form on `X` is a character of the class
         group of `F`. When the class number of `F` is 1, every form has
@@ -820,13 +1058,21 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             sage: M = QuaternionicModularForms(QuaternionAlgebra(F, -1, -1), 1)
             sage: M.dimension(), M.trivial_character_subspace().dimension()
             (8, 6)
+
+        In parallel weight 4::
+
+            sage: M = QuaternionicModularForms(QuaternionAlgebra(F, -1, -1), 1, 4)
+            sage: M.dimension(), M.trivial_character_subspace().dimension()
+            (28, 16)
         """
         V = self.free_module()
         K = self._field_data
         if K.class_number() == 1:
             return V
+        w = max(self._weight)
         for a in K.narrow_class_primes(self._level * self._algebra.discriminant()):
-            V = V.intersection((self.central_operator(a) - 1).left_kernel())
+            S = self.central_operator(a) - a.norm() ** (w - 2)
+            V = V.intersection(S.left_kernel())
         return V
 
     def _norm_classes(self):
@@ -858,7 +1104,9 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
         alone, where `(i, x)` is the point. There is one such function for
         each narrow ideal class, so the dimension is the narrow class number
         `h_F^+`. They correspond to no cusp forms: `T_P` multiplies them by
-        `N(P) + 1` and moves them by the narrow class of `P`.
+        `N(P) + 1` and moves them by the narrow class of `P`. In weights
+        other than parallel weight 2 there are no such forms, and the
+        subspace is 0.
 
         EXAMPLES:
 
@@ -878,7 +1126,11 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             sage: F.<a> = NumberField(x^2 - 3)
             sage: QuaternionicModularForms(QuaternionAlgebra(F, -1, -1), 1).eisenstein_subspace().dimension()
             2
+            sage: QuaternionicModularForms(QuaternionAlgebra(F, -1, -1), 1, 4).eisenstein_subspace().dimension()
+            0
         """
+        if self._weight_representation is not None:
+            return self.free_module().zero_submodule()
         values, norm_classes = self._norm_classes()
         V = self.free_module()
         return V.subspace([[1 if v == c else 0 for v in values] for c in norm_classes])
@@ -887,7 +1139,8 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
     def cuspidal_subspace(self):
         r"""
         Return the cuspidal subspace: the orthogonal complement of the
-        Eisenstein subspace, for :meth:`inner_product_matrix`.
+        Eisenstein subspace, for :meth:`inner_product_matrix`. In weights
+        other than parallel weight 2 it is the whole space.
 
         It is stable under the Hecke operators. By the Jacquet--Langlands
         correspondence, it has the Hecke eigenvalues of the Hilbert cusp
@@ -931,6 +1184,8 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             sage: E + S == M.free_module(), E.intersection(S).dimension()
             (True, 0)
         """
+        if self._weight_representation is not None:
+            return self.free_module()
         values, norm_classes = self._norm_classes()
         weights = self._stabilizer_orders
         Z = matrix(QQ, [[QQ(1) / e if v == c else 0 for c in norm_classes]

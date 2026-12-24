@@ -164,7 +164,8 @@ class EigenvalueColumn:
     newform only by its norm, up to Galois conjugation: the eigenvalues of
     one newform, as pairs ``(prime, eigenvalue)`` as in :class:`Eigenvalues`.
     At the primes that divide the level, the value is the eigenvalue of
-    `U_\mathfrak p`.
+    `U_\mathfrak p`. The weight is parallel weight 2 unless ``weight`` says
+    otherwise.
     """
     field: str
     level_norm: int
@@ -172,6 +173,7 @@ class EigenvalueColumn:
     eigenvalues: tuple
     source: str = ""
     note: str = ""
+    weight: object = 2
 
 
 @dataclass(frozen=True)
@@ -685,6 +687,38 @@ DEMBELE_TABLE_3 = [
                                 -10, 0, 0, 2, 2, 12, 12, -10, -10, 15, 15]),
 ]
 
+#: Tables 1 and 2 of [Dembélé 2005]: the newforms of weight `(2, 4)` over
+#: `\QQ(\sqrt 5)` at the levels `(3 + w)` of norm 11 (Example 3.5, one newform)
+#: and `(7 + 2w)` of norm 59 (Example 3.6, three newforms), with their
+#: eigenvalues in `\ZZ[w]`, where `w = (1 + \sqrt 5)/2`. The paper writes the
+#: prime of norm 5 as `\sqrt 5`, here `2w - 1`. It does not say which real
+#: place has the weight 2. Its values are, as elements of `\ZZ[w]`, the
+#: eigenvalues of the package's forms of weight `(4, 2)` at the same levels
+#: and primes; this is the weight `(2, 4)` in the order of
+#: ``F.real_embeddings()`` if the paper's `w` is read as the real number
+#: `(1 + \sqrt 5)/2` (the package reads its values through the first real
+#: embedding, `w \mapsto (1 - \sqrt 5)/2`). Copied from the printed tables on
+#: 24 December 2026; all 21 values agree with the package.
+DEMBELE_WEIGHT_2_4 = [
+    EigenvalueColumn('Q(sqrt5)', 11, 'f', (
+        (('2',), '4*w - 12'), (('2*w - 1',), '-10*w'), (('3',), '12*w - 6'),
+        (('-w + 4',), '30*w + 2'), (('w + 4',), '-88*w - 16'),
+        (('-w + 5',), '-30*w + 70')),
+        source=DEMBELE_2005 + ", Table 1", weight=(2, 4)),
+    EigenvalueColumn('Q(sqrt5)', 59, 'f1', (
+        (('2',), '-14'), (('2*w - 1',), '-w - 17'), (('3',), '24*w - 21'),
+        (('w + 3',), '14*w - 23'), (('-w + 4',), '-53*w + 28')),
+        source=DEMBELE_2005 + ", Table 2", weight=(2, 4)),
+    EigenvalueColumn('Q(sqrt5)', 59, 'f2', (
+        (('2',), '4*w'), (('2*w - 1',), '-4*w + 2'), (('3',), '-12*w + 30'),
+        (('w + 3',), '-12*w + 4'), (('-w + 4',), '16*w + 4')),
+        source=DEMBELE_2005 + ", Table 2", weight=(2, 4)),
+    EigenvalueColumn('Q(sqrt5)', 59, 'f3', (
+        (('2',), '-4*w + 6'), (('2*w - 1',), '3*w + 11'), (('3',), '12*w - 45'),
+        (('w + 3',), '30*w + 1'), (('-w + 4',), '-21*w - 30')),
+        source=DEMBELE_2005 + ", Table 2", weight=(2, 4)),
+]
+
 #: Test cases for the Shimura-curve method (phase 9): the discriminant of a
 #: cubic field, what is computed there, and the source.
 INDEFINITE_EXAMPLES = (
@@ -973,7 +1007,12 @@ def check_consistency():
     - each LMFDB newform over `\QQ(\sqrt 5)` of :data:`EIGENVALUES` agrees
       with a column of :data:`DEMBELE_TABLE_3` of the same norm, or with its
       Galois conjugate, at all the primes they share, also those that divide
-      the level.
+      the level;
+    - the eigenvalues of :data:`DEMBELE_WEIGHT_2_4` satisfy the Ramanujan
+      bound `|\sigma(a_P)| \leq 2 N(P)^{3/2}` at both real places, at primes
+      of norm 4, 5, 9, 11 and 19 that do not divide the level, and the
+      number of columns of each level is the dimension in
+      :data:`DIMENSIONS`.
 
     OUTPUT: a list of strings, one for each failed check. It is empty when all
     checks pass.
@@ -1164,5 +1203,27 @@ def check_consistency():
                     name = f"Table 3, {form.level_norm} {form.label}"
                 problems.append(f"{name}: the eigenvalue {value} at "
                                 f"{_ideal(prime)} is too large")
+
+    # Dembélé's forms of weight (2, 4)
+    root5 = 5 ** 0.5
+    levels = {11: (3, 1), 59: (7, 2)}
+    for column in DEMBELE_WEIGHT_2_4:
+        name = f"weight (2, 4), {column.level_norm} {column.label}"
+        for (p,), value in column.eigenvalues:
+            x = _qsqrt5_element(p)
+            n = abs(_qsqrt5_norm(x))
+            if n not in (4, 5, 9, 11, 19) or _qsqrt5_same_ideal(x, levels[column.level_norm]):
+                problems.append(f"{name}: unexpected prime {p}")
+            a, b = _qsqrt5_element(value)
+            for w in ((1 + root5) / 2, (1 - root5) / 2):
+                if abs(a + b * w) > 2 * n ** 1.5:
+                    problems.append(f"{name}: the eigenvalue {value} at {p} is too large")
+    for entry in DIMENSIONS:
+        if entry.weight == (2, 4) and entry.level_norm in (11, 59):
+            count = sum(1 for column in DEMBELE_WEIGHT_2_4
+                        if column.level_norm == entry.level_norm)
+            if count != entry.dimension:
+                problems.append(f"weight (2, 4), norm {entry.level_norm}: "
+                                f"{count} columns but dimension {entry.dimension}")
 
     return problems

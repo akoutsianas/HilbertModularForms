@@ -26,7 +26,14 @@ the LMFDB; some papers divide these eigenvalues by `\sqrt{-1}` instead,
 which splits such a newform into two Galois orbits (see
 :class:`HilbertCuspFormsAmbient`).
 
-So far only fields of even degree and parallel weight 2 are available.
+So far only fields of even degree and weights whose entries are all even are
+available. In parallel weight the Hecke matrices are rational. In a
+non-parallel weight `k` their entries lie in a number field `K`, the field
+of definition of `k` (see :mod:`~hilbert_modular_forms.weight`); over a
+quadratic field `F` this is `F` itself, and an element `c` of `F` stands for
+the complex number `\tau_1(c)`, where `\tau_1` is the first of
+``F.real_embeddings()``. The newforms are then found up to the Galois
+conjugations over `K`.
 
 **Old and new forms.** A newform `g` of level `\mathfrak M \mid \mathfrak N`
 gives `\sigma_0(\mathfrak N/\mathfrak M)` independent old forms of level
@@ -81,6 +88,41 @@ eigenvalues, as in the LMFDB (2.2.5.1-100.1-a and -b)::
     sage: [g.dimension() for g in HilbertCuspForms(F, 10).newforms()]
     [1, 1]
 
+Higher weights. In weight `(4, 2)` (weight 4 at the first real place
+`w \mapsto (1 - \sqrt 5)/2`, and 2 at the second) the level `(w + 3)` of
+norm 11, printed as `(3w - 2)`, has one form. Its eigenvalues lie in `F`;
+they are those of [Dem2005]_, Example 3.5 and Table 1, where the weight is
+written `(2, 4)`::
+
+    sage: S = HilbertCuspForms(F, w + 3, [4, 2]); S
+    Hilbert cusp forms of weight (4, 2) and level (3*w - 2) over Number Field in w with defining polynomial x^2 - x - 1
+    sage: S.base_ring() is F
+    True
+    sage: f, = S.newforms()
+    sage: [f.hecke_eigenvalue(P) for P in [2, 2*w - 1, 3]]
+    [4*w - 12, -10*w, 12*w - 6]
+
+The eigenvalue `a` stands for the complex number `\tau_1(a)`, where
+`\tau_1` is the first real embedding. The forms of weight `(2, 4)` at the
+same level have the conjugate eigenvalues, read through the same
+embedding::
+
+    sage: g, = HilbertCuspForms(F, w + 3, [2, 4]).newforms()
+    sage: g.hecke_eigenvalue(2)
+    -4*w - 8
+
+In parallel weight the eigenvalues of `T_P` are rational and satisfy the
+Ramanujan bound `|a_P| \leq 2 N(P)^{(k-1)/2}`. The first cusp form of level
+1 has parallel weight 6::
+
+    sage: [HilbertCuspForms(F, 1, k).dimension() for k in [2, 4, 6]]
+    [0, 0, 1]
+    sage: S = HilbertCuspForms(F, 1, 6)
+    sage: a = S.hecke_matrix(2)[0, 0]; a
+    20
+    sage: a^2 <= 4 * 4^5
+    True
+
 REFERENCES:
 
 - [Dem2005] L. Dembélé, *Explicit computations of Hilbert modular forms on
@@ -131,8 +173,8 @@ def HilbertCuspForms(F, N, k=2, trivial_central_character=False):
     - ``trivial_central_character`` -- (default: ``False``) if ``True``,
       keep only the forms with trivial central character
 
-    So far `F` must have even degree and the weight must be parallel weight
-    2.
+    So far `F` must have even degree and every entry of the weight must be
+    even.
 
     OUTPUT: a :class:`HilbertCuspFormsAmbient`
 
@@ -180,6 +222,17 @@ def HilbertCuspForms(F, N, k=2, trivial_central_character=False):
         sage: HilbertCuspForms(L, 3, trivial_central_character=True).dimension()
         14
 
+    In weight 4 over `\QQ(\sqrt 5)` at the level `(4)`, three forms: two
+    old forms from the form of level `(2)` and one new form. In weight
+    `(2, 4)` the dimensions at the levels of norm 11, 59 and 900 are those of
+    [Dem2005]_, Examples 3.5, 3.6 and 3.7::
+
+        sage: S = HilbertCuspForms(F, 4, 4)
+        sage: S.dimension(), S.new_subspace().dimension()
+        (3, 1)
+        sage: [HilbertCuspForms(F, N, [2, 4]).dimension() for N in [w + 3, 2*w + 7, 30]]
+        [1, 3, 74]
+
     The same object is returned for equal input::
 
         sage: HilbertCuspForms(F, 5*w - 3) is HilbertCuspForms(F, F.ideal(5*w - 3), (2, 2))
@@ -195,10 +248,10 @@ def HilbertCuspForms(F, N, k=2, trivial_central_character=False):
         Traceback (most recent call last):
         ...
         NotImplementedError: only fields of even degree are available so far
-        sage: HilbertCuspForms(F, 5*w - 3, 4)
+        sage: HilbertCuspForms(F, 5*w - 3, 3)
         Traceback (most recent call last):
         ...
-        NotImplementedError: only parallel weight 2 is available so far
+        NotImplementedError: only even weights are available so far
         sage: HilbertCuspForms(F, 5*w - 3, (2, 3))
         Traceback (most recent call last):
         ...
@@ -329,10 +382,12 @@ class _DefiniteBackEnd(SageObject):
     The definite method for Hilbert cusp forms over a field of even degree.
 
     The forms are the cuspidal quaternionic modular forms on the quaternion
-    algebra over `F` that is ramified exactly at the real places. They are
-    written in a basis of the lattice of the cuspidal forms with integer
-    values, reduced with LLL. The Hecke operators preserve this lattice, so
-    their matrices have integer entries.
+    algebra over `F` that is ramified exactly at the real places. In
+    parallel weight 2 they are written in a basis of the lattice of the
+    cuspidal forms with integer values, reduced with LLL. The Hecke
+    operators preserve this lattice, so their matrices have integer
+    entries. In other weights the basis is the echelon basis of the space
+    over :meth:`base_ring`.
 
     A back end gives the dimension of the space and the matrices of the
     Hecke operators in a fixed basis. :class:`HilbertCuspFormsAmbient` uses
@@ -378,10 +433,14 @@ class _DefiniteBackEnd(SageObject):
         if trivial_central_character:
             S = S.intersection(M.trivial_character_subspace())
         B = S.basis_matrix()
-        if B.nrows():
-            B = (B.denominator() * B).change_ring(ZZ).saturation().LLL()
+        if M.weight_representation().is_trivial():
+            if B.nrows():
+                B = (B.denominator() * B).change_ring(ZZ).saturation().LLL()
+            B = B.change_ring(QQ)
+        else:
+            B = S.echelonized_basis_matrix()
         self._forms = M
-        self._basis = B.change_ring(QQ)
+        self._basis = B
         self._basis.set_immutable()
 
     def _repr_(self):
@@ -411,6 +470,20 @@ class _DefiniteBackEnd(SageObject):
             2
         """
         return self._forms
+
+    def base_ring(self):
+        r"""
+        Return the field of the entries of the Hecke matrices.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms.hilbert_cusp_forms import _DefiniteBackEnd
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: _DefiniteBackEnd(F, F.ideal(w + 3), (2, 4), False).base_ring() is F
+            True
+        """
+        return self._forms.base_ring()
 
     def basis_matrix(self):
         r"""
@@ -939,8 +1012,8 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             raise ValueError("the level must be a nonzero integral ideal")
         if F.degree() % 2:
             raise NotImplementedError("only fields of even degree are available so far")
-        if any(t != 2 for t in k):
-            raise NotImplementedError("only parallel weight 2 is available so far")
+        if any(t % 2 for t in k):
+            raise NotImplementedError("only even weights are available so far")
         self._field = F
         self._level = N
         self._weight = k
@@ -1050,8 +1123,31 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             sage: F.<w> = NumberField(x^2 - x - 1)
             sage: HilbertCuspForms(F, 3*w + 7).free_module()
             Vector space of dimension 2 over Rational Field
+            sage: HilbertCuspForms(F, 7 + 2*w, [2, 4]).free_module()
+            Vector space of dimension 3 over Number Field in w with defining polynomial x^2 - x - 1
         """
-        return VectorSpace(QQ, self.dimension())
+        return VectorSpace(self.base_ring(), self.dimension())
+
+    def base_ring(self):
+        r"""
+        Return the field of the entries of the Hecke matrices.
+
+        It is `\QQ` in parallel weight. In a non-parallel weight over a
+        quadratic field it is `F`, and an element `c` of `F` stands for the
+        complex number `\tau_1(c)`, where `\tau_1` is the first real
+        embedding of `F` (see :mod:`~hilbert_modular_forms.weight`).
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: HilbertCuspForms(F, 3*w + 7).base_ring(), HilbertCuspForms(F, 1, 4).base_ring()
+            (Rational Field, Rational Field)
+            sage: HilbertCuspForms(F, 7 + 2*w, [2, 4]).base_ring() is F
+            True
+        """
+        return self._back_end().base_ring()
 
     def _check_index(self, n):
         r"""
@@ -1086,8 +1182,9 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
         r"""
         Return the matrix of the Hecke operator `T_\mathfrak n`.
 
-        The matrix has integer entries, written over `\QQ`, and acts on the
-        right on row vectors. Its basis is fixed, but it has no meaning of its
+        In parallel weight 2 the matrix has integer entries, written over
+        `\QQ`; in general its entries lie in :meth:`base_ring`. It acts on
+        the right on row vectors. Its basis is fixed, but it has no meaning of its
         own, so only basis-free data such as the characteristic polynomial can
         be compared with other sources.
 
@@ -1639,6 +1736,22 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             100 f1 [Fractional ideal (10)]
             100 f2 [Fractional ideal (10)]
 
+        Tables 1 and 2 of [Dem2005]_: the newforms of weight `(2, 4)` in the
+        paper, which is `(4, 2)` in the order of ``F.real_embeddings()``, at
+        the levels `(w + 3)` and `(2w + 7)`, of norm 11 and 59. Each column
+        agrees with exactly one newform, at all 21 values::
+
+            sage: from hilbert_modular_forms.tests.known_values import DEMBELE_WEIGHT_2_4
+            sage: for column in DEMBELE_WEIGHT_2_4:
+            ....:     N = {11: w + 3, 59: 2*w + 7}[column.level_norm]
+            ....:     found = [f for f in HilbertCuspForms(F, N, [4, 2]).newforms()
+            ....:              if all(f.hecke_eigenvalue(F(p)) == F(v) for (p,), v in column.eigenvalues)]
+            ....:     print(column.level_norm, column.label, len(found), found[0].dimension())
+            11 f 1 1
+            59 f1 1 1
+            59 f2 1 1
+            59 f3 1 1
+
         Over `\QQ(\sqrt{10})`, the newforms at the levels of the test data,
         with all central characters, as in the LMFDB::
 
@@ -1996,8 +2109,11 @@ class HilbertNewform(SageObject):
     :meth:`~HilbertCuspFormsAmbient.newforms`.
 
     The Hecke eigenvalue field is generated by an eigenvalue of ``operator``.
-    Its defining polynomial is made as small as possible with PARI's
-    ``polredabs``, as in the LMFDB.
+    In parallel weight its defining polynomial is made as small as possible
+    with PARI's ``polredabs``, as in the LMFDB. In other weights it is an
+    extension of the field `K` of the Hecke matrices (see
+    :meth:`HilbertCuspFormsAmbient.base_ring`), and the newform is given up
+    to the conjugations over `K`.
 
     EXAMPLES:
 
@@ -2186,8 +2302,11 @@ class HilbertNewform(SageObject):
             Number Field in e with defining polynomial x^4 - 6*x^2 - 2*x + 5
         """
         f = self._polynomial
+        K = f.base_ring()
         if f.degree() == 1:
-            return QQ
+            return K
+        if K is not QQ:
+            return K.extension(f, 'e')
         return NumberField(f.parent()(pari(f).polredabs()), 'e')
 
     @cached_method

@@ -3,8 +3,9 @@
 This plan was approved on 23 December 2026. The research behind it is in
 [RESEARCH.md](RESEARCH.md).
 
-**Status:** Phases 0 to 4 are done. Phase 5 (higher and non-parallel
-weight) is next.
+**Status:** Phases 0 to 5 are done. Phase 6 (the operators at the primes
+dividing the level) is next. Odd weights, left out of Phase 5, are still
+open.
 
 ## Decisions
 
@@ -92,6 +93,28 @@ Answers of 23 December 2026 to the questions that came with the plan:
   large search. Also, Sage's `is_coprime` and `is_integral` for ideals cost
   about 1 ms each. For Phase 8. The doctests therefore compare eigenvalues
   at primes of small norm.
+- **The weight without a splitting field (Phase 5).** When k_i is even,
+  Sym^{k_i−2} ⊗ det^{−(k_i−2)/2} is the space of harmonic polynomials of
+  degree (k_i − 2)/2 on the trace zero quaternions, with B^× acting by
+  conjugation. So W_k needs no field that splits B: it is defined over the
+  Galois closure of F, and Galois descent gives it over the field of
+  definition of the weight: Q in parallel weight (rational Hecke matrices),
+  and F in non-parallel weight over a quadratic field. Odd weights do need a
+  splitting field, and they are left for later.
+- **Normalization of T_P in higher weight (Phase 5).** The sum over the
+  neighbours uses ρ(ᾱ) = N(nrd α)^{w−2} ρ(α)^{−1}. This gives the usual
+  normalization, with |a_P| ≤ 2N(P)^{(w−1)/2}. The central operators use the
+  same rule, so a principal ideal a acts as N(a)^{w−2}, and "trivial central
+  character" means S_a = N(a)^{w−2}.
+- **Checks of the weight (Phase 5).** Over Q (degree 1), with B ramified at
+  p, the spaces of weight k agree with Sage's `CuspForms(pN, k)`, new at p:
+  the dimension and the characteristic polynomials of T_q, in weights 4 to
+  8. Over Q(√5), Dembélé's weight (2, 4) is (4, 2) in the order of
+  `F.real_embeddings()` (equivalently, (2, 4) if his ω is read as the real
+  number (1 + √5)/2). With this, all 21 eigenvalues of his Tables 1 and 2
+  agree, and the dimensions 1, 3 and 74 of his Examples 3.5–3.7 too. The
+  old forms in weights 4 and 6 agree with the dimension formula at every
+  level tried.
 
 ## What the research found
 
@@ -292,12 +315,15 @@ Hermite form.
 *Example:* at norm 31 there are 32 points, in 2 orbits of sizes 12 and 20.
 At (99) the orbits take about 0.1 s.
 
-**`WeightRepresentation(F, k)`** represents
+**`WeightRepresentation(B, k)`** represents
 W_k = ⊗_i Sym^{k_i−2} ⊗ det^{m_i}, with m_i = (max k − k_i)/2. This is the
-representation of B^× that carries the weight.
+representation of B^× that carries the weight. *Done in Phase 5* for even
+weights, in `hilbert_modular_forms/weight.py`.
 - `dimension()`, which equals ∏(k_i − 1); `action(α)`; `invariants(G)`
-- `base_ring()`: Q in parallel weight 2, and otherwise a number field that
-  splits B.
+- `base_ring()`: Q in parallel weight; F in non-parallel weight over a
+  quadratic field; in general the field of definition of the weight (see
+  "Findings during the work"). Odd weights would need a field that splits
+  B.
 
 *Example:* k = (2, 4) gives dimension 3.
 
@@ -324,7 +350,9 @@ weight 2 it is the same as Sage's `BrandtModule`.
   the inner product weighted by 1/#Γ_x.
 - `atkin_lehner_operator(q)`: comes in Phase 6.
 
-*Done in Phase 3* for parallel weight 2.
+*Done in Phase 3* for parallel weight 2, and in Phase 5 for even weights
+(`base_ring()`, `weight_representation()`; there is no Eisenstein part, and
+`inner_product_matrix()` is only for weight 2).
 
 *Example:* over Q(√5) at the level of norm 31, the dimension is 2 (1 Eisenstein
 + 1 cusp form), and T_(2) has characteristic polynomial (x − 5)(x + 3).
@@ -478,8 +506,12 @@ commit message, and the user makes the commit.
     and a(mn) = a(m)a(n). At (99) over Q(√5), the 215 forms split into 35
     newforms of level (99) and 22 pieces of old forms in about 4 s.
 - **Phase 5, higher and non-parallel weight:** `WeightRepresentation`.
+  *Done* for even weights (odd weights are still open).
   - *Tests:* Q(√5) in weight (2,4): dimensions 1, 3 and 74 at levels of norm
-    11, 59 and 900.
+    11, 59 and 900; the 21 eigenvalues of Dembélé's Tables 1 and 2; over Q,
+    Sage's classical newforms of weights 4 to 8; parallel weight 4 and 6
+    over Q(√5) and Q(√10), with the old forms checked against the dimension
+    formula.
 - **Phase 6, bad primes:** the Atkin–Lehner operators W_q, the operators U_p,
   and a_p for p | N.
   - *Tests:* LMFDB signs and a_p (for 31.1-a: sign +1 and a_p = −1).
@@ -508,7 +540,7 @@ The code will also check itself in a debug mode:
 
 - **Scope:** only Γ_0(N), trivial nebentypus (but all central characters,
   see "Findings during the work"), and weights with all k_i ≥ 2 of the same
-  parity. There are no Eisenstein series (so no full M_k) and no weight 1.
+  parity; so far all k_i must be even. There are no Eisenstein series (so no full M_k) and no weight 1.
 - **Testing:** raw Hecke matrices depend on choices, such as the splitting and
   the order of the orbits. The sources also use different conventions: some
   have rows and some columns adding up to N(p)+1, and for right ideals the

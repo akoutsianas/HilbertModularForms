@@ -15,11 +15,12 @@ phases of the work.
 At the moment the package contains the test data (phase 0 of the plan), the
 arithmetic of totally real fields (phase 1), quaternion orders and ideals
 over them (phase 2), Hilbert cusp forms of parallel weight 2 over fields of
-even degree, with their Hecke operators (phase 3), and their old and new
-subspaces, decomposition and newforms (phase 4):
+even degree, with their Hecke operators (phase 3), their old and new
+subspaces, decomposition and newforms (phase 4), and the same in every
+weight whose entries are all even, parallel or not (phase 5):
 
 - :func:`~hilbert_modular_forms.hilbert_cusp_forms.HilbertCuspForms`: the
-  space `S_2(\mathfrak N)`, with
+  space `S_k(\mathfrak N)`, with
   :class:`~hilbert_modular_forms.hilbert_cusp_forms.HilbertHeckeOperator`;
 - :class:`~hilbert_modular_forms.hilbert_cusp_forms.HilbertCuspFormsSubspace`:
   the subspaces that the Hecke operators preserve, such as the new and old
@@ -28,6 +29,8 @@ subspaces, decomposition and newforms (phase 4):
   newform, given by its Hecke eigenvalues;
 - :class:`~hilbert_modular_forms.quaternionic_forms.QuaternionicModularForms`:
   the quaternionic modular forms that the cusp forms are computed from;
+- :class:`~hilbert_modular_forms.weight.WeightRepresentation`: the
+  representation of `B^\times` that carries the weight;
 - :class:`~hilbert_modular_forms.projective_line.ProjectiveLineNF`: the
   projective line over `\ZZ_F/\mathfrak N`;
 - :class:`~hilbert_modular_forms.field.TotallyRealFieldData`: signs and total
@@ -119,6 +122,7 @@ _LAZY_IMPORTS = {
     "RightIdealClasses": "hilbert_modular_forms.ideal_classes",
     "ProjectiveLineNF": "hilbert_modular_forms.projective_line",
     "QuaternionicModularForms": "hilbert_modular_forms.quaternionic_forms",
+    "WeightRepresentation": "hilbert_modular_forms.weight",
     "HilbertCuspForms": "hilbert_modular_forms.hilbert_cusp_forms",
     "HilbertCuspFormsAmbient": "hilbert_modular_forms.hilbert_cusp_forms",
     "HilbertCuspFormsSubspace": "hilbert_modular_forms.hilbert_cusp_forms",

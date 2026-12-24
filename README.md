@@ -11,10 +11,11 @@ test data, the arithmetic of totally real fields (class groups and narrow
 class groups, totally positive units and generators, ζ_F(−1) and Eichler's
 mass formula), quaternion algebras over them (maximal and Eichler orders,
 ideals, splittings, unit groups and classes of right ideals), the spaces
-S_2(N) of Hilbert cusp forms of parallel weight 2 over fields of even degree,
-with their Hecke operators T_n, and their old and new subspaces, their
-decomposition and their newforms. Higher weights come next (Phase 5); see
-`PLAN.md`.
+S_k(N) of Hilbert cusp forms over fields of even degree, with their Hecke
+operators T_n, and their old and new subspaces, their decomposition and their
+newforms. The weight can be any weight whose entries are all even, parallel
+or not (Phase 5). The Hecke operators at the primes dividing the level come
+next (Phase 6); see `PLAN.md`.
 
 ## Example: Hilbert cusp forms
 
@@ -69,6 +70,33 @@ out:
     14
     sage: [f.dimension() for f in HilbertCuspForms(L, 3).newforms()]    # as in the LMFDB
     [2, 2, 3, 3]
+
+## Example: higher weight
+
+In parallel weight the Hecke matrices are rational. The first cusp form of
+level 1 over Q(√5) has parallel weight 6:
+
+    sage: [HilbertCuspForms(F, 1, k).dimension() for k in [2, 4, 6]]
+    [0, 0, 1]
+    sage: HilbertCuspForms(F, 1, 6).hecke_matrix(2)
+    [20]
+
+In a non-parallel weight, such as (4, 2) (weight 4 at the first real place,
+w ↦ (1 − √5)/2), the eigenvalues lie in F. The form of level w + 3 is the
+one of Dembélé's Table 1, where the weight is written (2, 4):
+
+    sage: f, = HilbertCuspForms(F, w + 3, [4, 2]).newforms()
+    sage: [f.hecke_eigenvalue(p) for p in [2, 2*w - 1, 3]]
+    [4*w - 12, -10*w, 12*w - 6]
+
+Over Q (a field of degree 1), the same code gives the classical newforms of
+weight k that are new at the prime where the quaternion algebra ramifies:
+
+    sage: from hilbert_modular_forms import QuaternionicModularForms
+    sage: Q = NumberField(x - 1, 'b')
+    sage: M = QuaternionicModularForms(QuaternionAlgebra(Q, -1, -11), 1, 6)
+    sage: M.hecke_matrix(2).charpoly() == CuspForms(11, 6).new_subspace().hecke_polynomial(2)
+    True
 
 ## Example: the field and the quaternions
 
@@ -135,6 +163,8 @@ to the code need no new install.
 - `hilbert_modular_forms/quaternionic_forms.py`: `QuaternionicModularForms`,
   the functions on a totally definite quaternion algebra from which the cusp
   forms are computed, with their Hecke operators.
+- `hilbert_modular_forms/weight.py`: `WeightRepresentation`, the
+  representation of the quaternion units that carries the weight.
 - `hilbert_modular_forms/hilbert_cusp_forms.py`: `HilbertCuspForms`, the
   spaces of Hilbert cusp forms, their subspaces `HilbertCuspFormsSubspace`
   (for example the new and old subspaces), the newforms `HilbertNewform`, and
