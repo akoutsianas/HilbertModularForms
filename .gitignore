@@ -9,3 +9,6 @@ dist/
 
 # PyCharm settings (delete this line to keep them in git)
 .idea/
+
+# Papers used as sources (not ours to distribute)
+papers/
