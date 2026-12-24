@@ -49,7 +49,8 @@ Answers of 23 December 2026 to the questions that came with the plan:
   Q(√65) at (5, w + 2); the package finds 2, 2, 6, because the last 6 forms
   have the character χ and make one Galois orbit. Divided by √−1, their
   eigenvalues become real and the orbit splits into 3 + 3, Voight's count.
-  The test data keeps Voight's count, with a note.
+  The package keeps the convention of the LMFDB (decided on 24 December
+  2026). The test data keeps Voight's count, with a note.
 - **Old forms (Phase 4).** The method of Donnelly–Voight intersects the
   kernels of χ_q(T_q), where χ_q has the eigenvalues of *all* forms of lower
   level at once. At the level (99) over Q(√5) it needed 30 primes and took
@@ -68,13 +69,29 @@ Answers of 23 December 2026 to the questions that came with the plan:
   LLL-reduced basis of the lattice of cusp forms with integer values, so
   their entries are integers. In Phase 3 they were written in the echelon
   basis, with rational entries.
-- **Test data (Phase 4).** Dembélé's Table 3 is on Project Euclid, which
-  refuses automated access, so the LMFDB is used instead: the newform
-  dimensions at every level of norm up to 100 over Q(√5), and the
-  eigenvalues of 31.1-a, 41.2-a and 45.1-a at the first 24 primes. During the
-  download the LMFDB began to ask for a reCAPTCHA, so the eigenvalues of the
-  other forms were not fetched. The LMFDB label of the level (3w + 7) is
-  61.2, not 61.1 as the test data said.
+- **Test data (Phase 4).** Dembélé's Table 3 could not be downloaded (Project
+  Euclid refuses automated access, and the copy on williamstein.org did not
+  answer), so the user put the paper in the folder `papers/`. The test data
+  has the whole table, and the LMFDB data: the newform dimensions at every
+  level of norm up to 100 over Q(√5), and the eigenvalues of 31.1-a, 41.2-a
+  and 45.1-a at the first 24 primes. (During the download the LMFDB began to
+  ask for a reCAPTCHA, so the eigenvalues of the other forms were not
+  fetched.) The two sources agree, also at the primes that divide the level.
+  The table gives each level only by its norm; each of its 19 columns
+  matches exactly one newform of the package, at one of the conjugate levels
+  of its norm, and all 427 values at the primes that do not divide the level
+  agree. The LMFDB label of the level (3w + 7) is 61.2, not 61.1 as the test
+  data said.
+- **Speed of the Hecke operators at large primes (Phase 4).** Most of the
+  time of T_P goes into the elements of reduced norm ν in the maximal order,
+  where P = (ν). PARI's `qfminim` finds all vectors with Tr(nrd(x)/ν) ≤ n,
+  and their number grows like N(P)^2: at N(P) = 89 it returns 332,760
+  vectors, of which 5,400 have norm ν, and converting them to a Sage matrix
+  takes 1 s of the 2 s. Selecting them inside PARI halves the time; finding
+  one generator of each of the N(P) + 1 ideals of norm P would avoid the
+  large search. Also, Sage's `is_coprime` and `is_integral` for ideals cost
+  about 1 ms each. For Phase 8. The doctests therefore compare eigenvalues
+  at primes of small norm.
 
 ## What the research found
 
@@ -444,12 +461,12 @@ commit message, and the user makes the commit.
 - **Phase 4, newforms:** new and old subspaces, decomposition, and
   `HilbertNewform`. *Done.* *Tests:*
   - Dembélé 2005, Table 3 (every a_p with N(p) ≤ 89, at every level of norm
-    up to 100): not available (see "Findings during the work"); replaced by
-    the LMFDB data below.
+    up to 100): all 19 columns match, 427 values at the primes that do not
+    divide the level; the doctest compares the primes of norm up to 19.
   - LMFDB, Q(√5): the newform dimensions at all 44 levels of norm up to 100
     (30 newforms at 27 levels), and the eigenvalues of 31.1-a, 41.2-a and
     45.1-a at the first 24 primes (45.1-a is the base change of the
-    elliptic curve 15a)
+    elliptic curve 15a); the doctest compares the primes of norm up to 31
   - LMFDB, Q(√10): no newforms at the levels of norm 2 and 3; 2, 2, 3, 3 at
     (3); 2, 2, 2 at the squares of the primes above 3
   - Q(√2) at level 11: new part 1 + 5, and the rational form has the
@@ -471,8 +488,9 @@ commit message, and the user makes the commit.
     the primes of norm 7, 8, 13, 13, 13
   - a field of degree 1, checked against `BrandtModule(11)`
 - **Phase 8, speed:** faster code for the P^1 orbits and the Hecke loops
-  (Cython only if the user agrees; see Decision 4), and saving the per-field
-  data to disk.
+  (Cython only if the user agrees; see Decision 4), the elements of a given
+  norm at large primes (see "Findings during the work"), and saving the
+  per-field data to disk.
 - **Phase 9, Shimura curves:** full spaces in odd degree.
   - *Tests:* the examples of Greenberg–Voight and Voight (cubic fields of
     discriminant 1101 and 2057).

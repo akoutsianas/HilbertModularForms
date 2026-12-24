@@ -1593,9 +1593,51 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             sage: levels = [N for ideals in F.ideals_of_bdd_norm(bound).values() for N in ideals]
             sage: len(levels), len(lmfdb), sum(len(d) for d in lmfdb.values())
             (44, 27, 30)
-            sage: all([f.dimension() for f in HilbertCuspForms(F, N).newforms()]
+            sage: spaces = {N: HilbertCuspForms(F, N) for N in levels}
+            sage: all([f.dimension() for f in spaces[N].newforms()]
             ....:     == sorted(lmfdb.get(N, ())) for N in levels)
             True
+
+        Table 3 of [Dem2005]_ lists these newforms up to Galois conjugation,
+        with their eigenvalues at the primes of norm up to 89, and gives each
+        level only by its norm. Each column agrees with exactly one newform,
+        at one of the levels of its norm. Here the eigenvalues are compared
+        at the primes of norm up to 19 that do not divide the level, which is
+        quick; all 427 values at the primes of norm up to 89 agree as well.
+        The eigenvalues of the form of norm 61 lie in `\ZZ[(1 + \sqrt 5)/2]`::
+
+            sage: from hilbert_modular_forms.tests.known_values import DEMBELE_TABLE_3
+            sage: E.<u> = NumberField(x^2 - x - 1)
+            sage: def agrees(column, f):
+            ....:     K = f.hecke_eigenvalue_field()
+            ....:     values = [(F.ideal(F(p)), E(v.replace('w', 'u'))) for (p,), v in column.eigenvalues]
+            ....:     values = [(P, v) for P, v in values if P.norm() <= 19 and f.level().valuation(P) == 0]
+            ....:     return any(all(phi(f.hecke_eigenvalue(P)) == v for P, v in values)
+            ....:                for phi in ([E] if K is QQ else K.embeddings(E)))
+            sage: for column in DEMBELE_TABLE_3:
+            ....:     n = column.level_norm
+            ....:     found = [f.level() for N in levels if N.norm() == n
+            ....:              for f in spaces[N].newforms() if agrees(column, f)]
+            ....:     print(n, column.label, found)
+            31 f [Fractional ideal (5*w - 3)]
+            36 f [Fractional ideal (6)]
+            41 f [Fractional ideal (w + 6)]
+            45 f [Fractional ideal (6*w - 3)]
+            49 f [Fractional ideal (7)]
+            55 f [Fractional ideal (w - 8)]
+            61 f [Fractional ideal (7*w - 4)]
+            64 f [Fractional ideal (8)]
+            71 f [Fractional ideal (w + 8)]
+            76 f1 [Fractional ideal (8*w - 6)]
+            76 f2 [Fractional ideal (8*w - 6)]
+            79 f [Fractional ideal (8*w - 3)]
+            80 f [Fractional ideal (8*w - 4)]
+            81 f [Fractional ideal (9)]
+            89 f [Fractional ideal (w + 9)]
+            95 f [Fractional ideal (2*w - 11)]
+            99 f [Fractional ideal (9*w - 6)]
+            100 f1 [Fractional ideal (10)]
+            100 f2 [Fractional ideal (10)]
 
         Over `\QQ(\sqrt{10})`, the newforms at the levels of the test data,
         with all central characters, as in the LMFDB::
@@ -2238,8 +2280,9 @@ class HilbertNewform(SageObject):
         TESTS:
 
         The eigenvalues of the LMFDB newforms in the test data, at the primes
-        of the data that do not divide the level (the first 24 primes, for
-        the first three)::
+        of the data of norm up to 31 that do not divide the level. The data
+        of the first three go up to norm 89, and the other values agree as
+        well, but the primes of large norm take longer::
 
             sage: from hilbert_modular_forms.tests.known_values import EIGENVALUES
             sage: for e in EIGENVALUES:
@@ -2248,11 +2291,11 @@ class HilbertNewform(SageObject):
             ....:     N = F.ideal([F(g) for g in e.level])
             ....:     g, = HilbertCuspForms(F, N).newforms()
             ....:     values = [(F.ideal([F(c) for c in p]), QQ(v)) for p, v in e.eigenvalues]
-            ....:     values = [(P, v) for P, v in values if P.is_coprime(N)]
+            ....:     values = [(P, v) for P, v in values if P.norm() <= 31 and N.valuation(P) == 0]
             ....:     print(e.label, len(values), all(g.hecke_eigenvalue(P) == v for P, v in values))
-            2.2.5.1-31.1-a 23 True
-            2.2.5.1-41.2-a 23 True
-            2.2.5.1-45.1-a 22 True
+            2.2.5.1-31.1-a 10 True
+            2.2.5.1-41.2-a 11 True
+            2.2.5.1-45.1-a 9 True
             2.2.5.1-31.2-a 5 True
         """
         P = self._space._field.ideal(p)

@@ -52,6 +52,7 @@ All values pass the checks of :func:`check_consistency`::
     []
 """
 
+import re
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -152,6 +153,23 @@ class Eigenvalues:
     label: str
     eigenvalues: tuple
     atkin_lehner: tuple = ()
+    source: str = ""
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class EigenvalueColumn:
+    r"""
+    A column of a table of Hecke eigenvalues that gives the level of each
+    newform only by its norm, up to Galois conjugation: the eigenvalues of
+    one newform, as pairs ``(prime, eigenvalue)`` as in :class:`Eigenvalues`.
+    At the primes that divide the level, the value is the eigenvalue of
+    `U_\mathfrak p`.
+    """
+    field: str
+    level_norm: int
+    label: str
+    eigenvalues: tuple
     source: str = ""
     note: str = ""
 
@@ -346,8 +364,7 @@ ZERO_DIMENSION_UP_TO_NORM = {'Q(sqrt5)': 30}
 # Newforms
 # ----------------------------------------------------------------------------
 
-_LMFDB_NOTE = ("fetched from the LMFDB on 24 December 2026, in place of "
-               "Dembélé's Table 3 (Project Euclid refuses automated access)")
+_LMFDB_NOTE = "fetched from the LMFDB on 24 December 2026"
 
 #: Newforms of parallel weight 2. Over `\QQ(\sqrt 5)` the table lists every
 #: level of norm at most 100 that has newforms (see
@@ -583,6 +600,91 @@ EIGENVALUES = [
                      "1; computed with the definite algebra ramified at 3"),
 ]
 
+
+#: The primes of Table 3 of [Dembélé 2005], in its order, as pairs
+#: ``(generator, norm)``. The paper writes `\omega_5` for `w`. The two primes
+#: of each split norm are swapped by the conjugation `w \mapsto 1 - w`.
+DEMBELE_TABLE_3_PRIMES = (
+    ('2', 4), ('w + 2', 5), ('3', 9), ('w + 3', 11), ('-w + 4', 11),
+    ('w + 4', 19), ('-w + 5', 19), ('w + 5', 29), ('-w + 6', 29),
+    ('2*w + 5', 31), ('-2*w + 7', 31), ('w + 6', 41), ('-w + 7', 41),
+    ('7', 49), ('2*w + 7', 59), ('-2*w + 9', 59), ('3*w + 7', 61),
+    ('-3*w + 10', 61), ('w + 8', 71), ('-w + 9', 71), ('3*w + 8', 79),
+    ('-3*w + 11', 79), ('w + 9', 89), ('-w + 10', 89))
+
+
+def _dembele_column(level_norm, label, values, note=""):
+    r"""
+    Return the column of Table 3 of [Dembélé 2005] with the eigenvalues
+    ``values`` at the primes of :data:`DEMBELE_TABLE_3_PRIMES`.
+
+    EXAMPLES::
+
+        sage: from hilbert_modular_forms.tests.known_values import _dembele_column
+        sage: _dembele_column(31, 'f', [-3, -2]).eigenvalues
+        ((('2',), '-3'), (('w + 2',), '-2'))
+    """
+    eigenvalues = tuple(((p,), str(v)) for (p, _), v
+                        in zip(DEMBELE_TABLE_3_PRIMES, values))
+    return EigenvalueColumn('Q(sqrt5)', level_norm, label, eigenvalues,
+                            source=DEMBELE_2005 + ", Table 3", note=note)
+
+
+#: Table 3 of [Dembélé 2005]: the newforms over `\QQ(\sqrt 5)` at the levels
+#: of norm 31 to 100, up to Galois conjugation, with their eigenvalues at the
+#: primes of :data:`DEMBELE_TABLE_3_PRIMES`. The paper gives each level only by
+#: its norm, and calls the newforms of one level ``f``, or ``f1`` and ``f2``.
+#: Copied from the printed table on 24 December 2026. All 427 values at the
+#: primes that do not divide the level agree with the package, and the columns
+#: of norm 31, 41 and 45 agree with the LMFDB at all 24 primes (see
+#: :func:`check_consistency`).
+DEMBELE_TABLE_3 = [
+    _dembele_column(31, 'f', [-3, -2, 2, -4, 4, 4, -4, -2, -2, -1, 8, -6, -6,
+                              2, 12, -4, 6, -2, -8, 0, 16, 0, 10, -6]),
+    _dembele_column(36, 'f', [-1, -4, -1, 2, 2, 0, 0, 0, 0, -8, -8, 2, 2, 10,
+                              -10, -10, 2, 2, 12, 12, 0, 0, 10, 10]),
+    _dembele_column(41, 'f', [-2, -1, -4, -2, 5, -1, 6, 9, 2, 4, -10, -1, 0,
+                              -6, 4, -3, -8, 6, 9, -12, -11, -4, -8, -1]),
+    _dembele_column(45, 'f', [-3, 1, 1, -4, -4, 4, 4, -2, -2, 0, 0, 10, 10,
+                              -14, -4, -4, -2, -2, -8, -8, 0, 0, -6, -6]),
+    _dembele_column(49, 'f', [0, -4, 5, -3, -3, 0, 0, 5, 5, 2, 2, 2, 2, -1,
+                              -10, -10, -8, -8, -8, -8, 5, 5, 0, 0]),
+    _dembele_column(55, 'f', [-1, -1, -2, -1, 0, 8, -4, -6, 6, 8, -4, -6, 6,
+                              14, -12, 0, -10, 2, 0, 0, 8, -4, -18, 6]),
+    _dembele_column(61, 'f',
+                    ['2*w - 2', '-3*w + 1', '-w - 2', '4*w - 2', '-w',
+                     '3*w - 6', 'w + 1', '-2*w + 6', '-5*w + 1', '5*w - 1',
+                     '-2*w + 8', '-4*w - 6', '2*w + 4', '-4*w + 2',
+                     '10*w - 6', '-7*w + 7', -1, 0, '4*w - 4', '-3*w + 5',
+                     '4*w + 4', '-2*w - 6', '-3*w - 8', '-2*w + 4'],
+                    note="the Hecke field is Q(sqrt5): here w is (1 + sqrt5)/2 "
+                         "in the Hecke field, not in the base field"),
+    _dembele_column(64, 'f', [0, -2, 2, -4, -4, 4, 4, -2, -2, 0, 0, 2, 2, 10,
+                              12, 12, -10, -10, 8, 8, -16, -16, -6, -6]),
+    _dembele_column(71, 'f', [-1, 0, -2, 0, 0, -4, 2, -6, 6, 8, 2, 12, 6, -4,
+                              6, -12, -10, -4, -1, 6, 14, -4, 18, 6]),
+    _dembele_column(76, 'f1', [-1, 1, -5, -3, 2, -1, 5, -10, 5, -3, 7, 2, 2,
+                               0, 10, 0, 12, -8, 7, -8, 5, 15, -15, 0]),
+    _dembele_column(76, 'f2', [1, -3, 1, 3, -6, 1, -7, -6, 3, 5, 5, 6, 6, -4,
+                               6, -12, 8, 8, -9, 0, -1, -1, 9, 0]),
+    _dembele_column(79, 'f', [1, -2, -2, -4, 0, 4, 8, 6, -2, -8, 0, 2, -2, -2,
+                              -4, 4, 14, 10, -16, 12, 8, -1, -14, 18]),
+    _dembele_column(80, 'f', [0, -1, -2, 0, 0, -4, -4, 6, 6, -4, -4, 6, 6,
+                              -10, 12, 12, 2, 2, -12, -12, 8, 8, -6, -6]),
+    _dembele_column(81, 'f', [-1, 0, 0, 0, 0, -4, -4, 0, 0, 8, 8, 0, 0, 14, 0,
+                              0, 2, 2, 0, 0, -16, -16, 0, 0]),
+    _dembele_column(89, 'f', [-1, 0, 4, 0, -6, -4, 2, 6, 6, -4, -4, 0, 6, -4,
+                              12, 0, 14, -4, 0, 12, 2, -16, -1, 6]),
+    _dembele_column(95, 'f', [-1, 1, -2, 0, 0, 1, -4, 6, -6, 8, -4, -6, -6, 2,
+                              12, 12, 14, -10, 0, 12, -16, 8, -6, 6]),
+    _dembele_column(99, 'f', [1, -2, 1, 1, -4, 4, -4, 6, -2, -8, 8, -6, 2, 2,
+                              12, 12, -2, -2, 8, -8, 8, 16, 2, -14]),
+    _dembele_column(100, 'f1', [-1, 0, 5, -3, -3, -5, -5, 0, 0, 2, 2, -3, -3,
+                                10, 0, 0, 2, 2, 12, 12, 10, 10, -15, -15]),
+    _dembele_column(100, 'f2', [1, 0, -5, -3, -3, 5, 5, 0, 0, 2, 2, -3, -3,
+                                -10, 0, 0, 2, 2, 12, 12, -10, -10, 15, 15]),
+]
+
 #: Test cases for the Shimura-curve method (phase 9): the discriminant of a
 #: cubic field, what is computed there, and the source.
 INDEFINITE_EXAMPLES = (
@@ -719,6 +821,119 @@ def check_brandt_matrix(entry):
     return problems
 
 
+def _qsqrt5_element(text):
+    r"""
+    Return the pair ``(a, b)`` of integers with ``text`` equal to `a + bw`,
+    for a string such as ``'2*w + 5'``, ``'-w + 4'`` or ``'7'`` in the
+    generator `w = (1 + \sqrt 5)/2` of `\QQ(\sqrt 5)`.
+
+    EXAMPLES::
+
+        sage: from hilbert_modular_forms.tests.known_values import _qsqrt5_element
+        sage: _qsqrt5_element('-3*w + 10'), _qsqrt5_element('w'), _qsqrt5_element('-7')
+        ((10, -3), (0, 1), (-7, 0))
+    """
+    a = b = 0
+    for term in re.findall(r'[+-]?[^+-]+', text.replace(' ', '')):
+        if term.endswith('w'):
+            c = term[:-1].rstrip('*')
+            b += int(c + '1') if c in ('', '+', '-') else int(c)
+        else:
+            a += int(term)
+    return a, b
+
+
+def _qsqrt5_norm(x):
+    r"""
+    Return the norm of the element `a + bw` of `\ZZ[w]`, given as ``(a, b)``,
+    where `w = (1 + \sqrt 5)/2`: it is `a^2 + ab - b^2`.
+
+    EXAMPLES::
+
+        sage: from hilbert_modular_forms.tests.known_values import _qsqrt5_norm
+        sage: _qsqrt5_norm((5, 2)), _qsqrt5_norm((-3, 5))
+        (31, -31)
+    """
+    a, b = x
+    return a * a + a * b - b * b
+
+
+def _qsqrt5_conjugate(x):
+    r"""
+    Return the Galois conjugate `(a + b) - bw` of `a + bw`, as a pair.
+
+    EXAMPLES::
+
+        sage: from hilbert_modular_forms.tests.known_values import _qsqrt5_conjugate
+        sage: _qsqrt5_conjugate((3, 1))
+        (4, -1)
+    """
+    a, b = x
+    return a + b, -b
+
+
+def _qsqrt5_same_ideal(x, y):
+    r"""
+    Return whether the nonzero elements ``x`` and ``y`` of `\ZZ[w]`, given
+    as pairs, generate the same ideal: whether `x/y` is a unit.
+
+    EXAMPLES:
+
+    The prime `(w + 3)` of Dembélé's Table 3 is the prime `(3w - 2)` of the
+    LMFDB::
+
+        sage: from hilbert_modular_forms.tests.known_values import _qsqrt5_same_ideal
+        sage: _qsqrt5_same_ideal((3, 1), (-2, 3)), _qsqrt5_same_ideal((3, 1), (-1, 3))
+        (True, False)
+    """
+    n = _qsqrt5_norm(y)
+    if abs(_qsqrt5_norm(x)) != abs(n):
+        return False
+    # x/y is integral when x * conj(y) is divisible by N(y)
+    a, b = x
+    c, d = _qsqrt5_conjugate(y)
+    return (a * c + b * d) % n == 0 and (a * d + b * c + b * d) % n == 0
+
+
+def _agree_up_to_conjugation(first, second):
+    r"""
+    Return whether two lists of Hecke eigenvalues over `\QQ(\sqrt 5)` agree,
+    directly or after the conjugation `w \mapsto 1 - w` of the primes of the
+    first, at the primes that they share (there must be some).
+
+    INPUT:
+
+    - ``first``, ``second`` -- tuples of pairs ``(prime, eigenvalue)`` as in
+      :class:`Eigenvalues`, with rational eigenvalues
+
+    EXAMPLES:
+
+    The prime `(3w - 2)` is `(w + 3)`, and its conjugate is `(-w + 4)`. So
+    the first list agrees with the second after conjugation, but not with
+    the third::
+
+        sage: from hilbert_modular_forms.tests.known_values import _agree_up_to_conjugation
+        sage: first = ((('2',), '-3'), (('3*w - 2',), '4'))
+        sage: second = ((('2',), '-3'), (('w + 3',), '-4'), (('-w + 4',), '4'))
+        sage: third = ((('w + 3',), '-4'), (('-w + 4',), '-4'))
+        sage: _agree_up_to_conjugation(first, second), _agree_up_to_conjugation(first, third)
+        (True, False)
+    """
+    def agree(conjugate):
+        common = 0
+        for (p,), value in first:
+            x = _qsqrt5_element(p)
+            if conjugate:
+                x = _qsqrt5_conjugate(x)
+            for (q,), other in second:
+                if _qsqrt5_same_ideal(x, _qsqrt5_element(q)):
+                    if Fraction(value) != Fraction(other):
+                        return False
+                    common += 1
+        return common > 0
+    return agree(False) or agree(True)
+
+
 def check_consistency():
     r"""
     Return the list of inconsistencies found in the data of this module.
@@ -748,7 +963,17 @@ def check_consistency():
       positive dimensions, there are none where the dimension is 0, and the
       dimensions agree with :data:`DIMENSIONS`;
     - the rational eigenvalues at the primes of :data:`LMFDB_PRIMES_QSQRT5`
-      satisfy the Ramanujan bound `|a_P| \leq 2\sqrt{N(P)}`.
+      and :data:`DEMBELE_TABLE_3_PRIMES` satisfy the Ramanujan bound
+      `|a_P| \leq 2\sqrt{N(P)}`;
+    - the primes of :data:`DEMBELE_TABLE_3_PRIMES` have the given norms, each
+      column of :data:`DEMBELE_TABLE_3` has a value at each of them, and at
+      each level of norm at most 100 of :data:`NEWFORMS` there are as many
+      newforms as columns of that norm, with rational eigenvalues where the
+      dimension is 1 (and in `\ZZ[w]` where it is 2);
+    - each LMFDB newform over `\QQ(\sqrt 5)` of :data:`EIGENVALUES` agrees
+      with a column of :data:`DEMBELE_TABLE_3` of the same norm, or with its
+      Galois conjugate, at all the primes they share, also those that divide
+      the level.
 
     OUTPUT: a list of strings, one for each failed check. It is empty when all
     checks pass.
@@ -886,9 +1111,44 @@ def check_consistency():
                 problems.append(f"{name}: the newforms do not agree with "
                                 f"DIMENSIONS")
 
+    # Dembélé's Table 3: the primes, and the newforms of NEWFORMS
+    for p, norm in DEMBELE_TABLE_3_PRIMES:
+        if abs(_qsqrt5_norm(_qsqrt5_element(p))) != norm:
+            problems.append(f"Table 3: the prime ({p}) does not have norm "
+                            f"{norm}")
+    kinds = {}
+    for column in DEMBELE_TABLE_3:
+        name = f"Table 3, {column.level_norm} {column.label}"
+        if [p for (p,), _ in column.eigenvalues] != [p for p, _ in DEMBELE_TABLE_3_PRIMES]:
+            problems.append(f"{name}: the primes are not those of the table")
+        # the values are rational or lie in Z[w], so the newform has
+        # dimension 1 or 2
+        rational = all(re.fullmatch(r'-?\d+', v) for _, v in column.eigenvalues)
+        kinds.setdefault(column.level_norm, []).append(1 if rational else 2)
+    norms = set()
+    for entry in NEWFORMS:
+        if entry.field == 'Q(sqrt5)' and entry.level_norm <= 100:
+            norms.add(entry.level_norm)
+            if sorted(kinds.get(entry.level_norm, [])) != sorted(entry.dimensions):
+                problems.append(f"Q(sqrt5), level {_ideal(entry.level)}: the "
+                                f"newforms do not agree with Table 3")
+    for norm in kinds:
+        if norm not in norms:
+            problems.append(f"Table 3: no level of norm {norm} in NEWFORMS")
+
+    # Dembélé's Table 3 and the LMFDB
+    for form in EIGENVALUES:
+        if form.field != 'Q(sqrt5)' or not form.label.startswith('2.2.5.1-'):
+            continue
+        if not any(_agree_up_to_conjugation(form.eigenvalues, column.eigenvalues)
+                   for column in DEMBELE_TABLE_3
+                   if column.level_norm == form.level_norm):
+            problems.append(f"{form.label}: no column of Table 3 agrees with it")
+
     # The Ramanujan bound
     norms = dict(LMFDB_PRIMES_QSQRT5)
-    for form in EIGENVALUES:
+    norms.update(DEMBELE_TABLE_3_PRIMES)
+    for form in EIGENVALUES + DEMBELE_TABLE_3:
         if form.field != 'Q(sqrt5)':
             continue
         for prime, value in form.eigenvalues:
@@ -899,7 +1159,10 @@ def check_consistency():
             except ValueError:  # not a rational number
                 continue
             if value ** 2 > 4 * norms[prime[0]]:
-                problems.append(f"{form.label}: the eigenvalue {value} at "
+                name = form.label
+                if isinstance(form, EigenvalueColumn):
+                    name = f"Table 3, {form.level_norm} {form.label}"
+                problems.append(f"{name}: the eigenvalue {value} at "
                                 f"{_ideal(prime)} is too large")
 
     return problems
