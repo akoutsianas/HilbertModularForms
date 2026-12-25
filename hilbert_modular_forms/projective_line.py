@@ -224,6 +224,11 @@ class _LocalProjectiveLine:
     the points `(1 : y)` with `y \in P/P^e` come after them, in the order of
     the residues `y`.
 
+    When `\ZZ_F/P^e` is cyclic as a group, it is the ring `\ZZ/p^e`. This
+    is the case when `P` has degree 1 and is unramified, or when `e = 1`
+    and `P` has degree 1. Then the matrices act through their entries in
+    `\ZZ/p^e`, which is much faster (see :meth:`local_data`).
+
     EXAMPLES:
 
     The prime `(2)` is inert in `\QQ(\sqrt 5)`, so `\ZZ_F/(4)` has 16
@@ -270,6 +275,48 @@ class _LocalProjectiveLine:
         self._nonunit_position = {i: m for m, i in enumerate(self._nonunits)}
         self._points = ([(self.element(i), self._one) for i in range(self._size)]
                         + [(self._one, self.element(i)) for i in self._nonunits])
+        self._cyclic = sum(1 for m in self._moduli if m > 1) <= 1
+        if self._cyclic:
+            self._set_up_cyclic(q)
+
+    def _set_up_cyclic(self, p):
+        r"""
+        Set up the numbering of `\ZZ_F/P^e = \ZZ/p^e` by integers, when it
+        is cyclic.
+
+        This sets ``self._residue_of_integer``, the number of the residue of
+        each integer `z` with `0 \leq z < p^e`; ``self._basis_images``, the
+        integers that represent the elements of the integral basis; and
+        ``self._integer_points``, the points as pairs of integers.
+
+        TESTS:
+
+        Over `\QQ(\sqrt 5)` the prime `(5w - 3)` divides `w - 13`, so `w`
+        is 13 modulo this prime::
+
+            sage: from hilbert_modular_forms.projective_line import _LocalProjectiveLine
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: L = _LocalProjectiveLine(F, F.ideal(5*w - 3), 1)
+            sage: L._cyclic, L._basis_images
+            (True, [1, 13])
+            sage: (w - 13) in F.ideal(5*w - 3)
+            True
+        """
+        n = self._n
+        size = self._size
+        self._prime = p
+        residue_of = [self.residue_index(self.reduce([z * c for c in self._one]))
+                      for z in range(size)]
+        integer_of = [0] * size
+        for z, r in enumerate(residue_of):
+            integer_of[r] = z
+        self._residue_of_integer = residue_of
+        self._basis_images = [integer_of[self.residue_index(self.reduce(
+            [int(s == t) for t in range(n)]))] for s in range(n)]
+        self._integer_points = [(integer_of[self.residue_index(x)],
+                                 integer_of[self.residue_index(y)])
+                                for x, y in self._points]
 
     def cardinality(self):
         r"""
@@ -531,10 +578,42 @@ class _LocalProjectiveLine:
         """
         return self._points[i]
 
+    def local_data(self, entries):
+        r"""
+        Return the data of the matrix with entries `c_{00}, c_{01}, c_{10},
+        c_{11}` that :meth:`image` uses, given the coordinate vectors
+        ``entries`` of the entries in the integral basis.
+
+        OUTPUT:
+
+        The multiplication matrices of the four entries, or, when
+        `\ZZ_F/P^e = \ZZ/p^e` is cyclic, the four entries as integers
+        modulo `p^e`.
+
+        EXAMPLES:
+
+        The prime `(3)` is inert in `\QQ(\sqrt 5)`; the prime `(5w - 3)`
+        has degree 1, and `w` is 13 modulo it::
+
+            sage: from hilbert_modular_forms.projective_line import _LocalProjectiveLine
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: entries = [(1, 0), (0, 1), (0, 0), (1, 1)]
+            sage: _LocalProjectiveLine(F, F.ideal(3), 1).local_data(entries)[1]
+            [[0, 1], [1, 1]]
+            sage: _LocalProjectiveLine(F, F.ideal(5*w - 3), 1).local_data(entries)
+            [1, 13, 0, 14]
+        """
+        if self._cyclic:
+            m = self._size
+            images = self._basis_images
+            return [sum(c * b for c, b in zip(a, images)) % m for a in entries]
+        return [self.multiplication_matrix(self.reduce(a)) for a in entries]
+
     def image(self, matrices, i):
         r"""
         Return the number of the image of the point ``i`` under the matrix
-        whose entries have the multiplication matrices ``matrices``.
+        with the data ``matrices`` of :meth:`local_data`.
 
         EXAMPLES:
 
@@ -545,10 +624,39 @@ class _LocalProjectiveLine:
             sage: x = polygen(QQ, 'x')
             sage: F.<w> = NumberField(x^2 - x - 1)
             sage: L = _LocalProjectiveLine(F, F.ideal(3), 1)
-            sage: S = [L.multiplication_matrix(a) for a in [(0, 0), (1, 0), (1, 0), (0, 0)]]
+            sage: S = L.local_data([(0, 0), (1, 0), (1, 0), (0, 0)])
             sage: L.image(S, 0), L.image(S, 9)
             (9, 0)
+
+        The same with a prime of degree 1, where the entries are integers::
+
+            sage: L = _LocalProjectiveLine(F, F.ideal(5*w - 3), 1)
+            sage: S = L.local_data([(0, 0), (1, 0), (1, 0), (0, 0)])
+            sage: S, L.image(S, 0), L.image(S, 31)
+            ([0, 1, 1, 0], 31, 0)
+
+        It gives the same images as the computation with multiplication
+        matrices, which is used when the cyclic case is switched off::
+
+            sage: S = [(2, 1), (0, 3), (1, 1), (5, 0)]
+            sage: fast = [L.image(L.local_data(S), i) for i in range(L.cardinality())]
+            sage: L._cyclic = False
+            sage: fast == [L.image(L.local_data(S), i) for i in range(L.cardinality())]
+            True
         """
+        if self._cyclic:
+            a, b, c, d = matrices
+            x, y = self._integer_points[i]
+            m = self._size
+            u = (a * x + b * y) % m
+            v = (c * x + d * y) % m
+            p = self._prime
+            if v % p:
+                return self._residue_of_integer[u * pow(v, -1, m) % m]
+            if u % p:
+                y = self._residue_of_integer[v * pow(u, -1, m) % m]
+                return m + self._nonunit_position[y]
+            raise ValueError("the pair does not define a point")
         Ma, Mb, Mc, Md = matrices
         x, y = self._points[i]
         n = self._n
@@ -877,9 +985,29 @@ class ProjectiveLineNF(UniqueRepresentation, SageObject):
             [[0, 1], [1, 1]]
         """
         F = self._field
-        entries = [_coordinates(F, M[s][t]) for s in range(2) for t in range(2)]
-        return [[L.multiplication_matrix(L.reduce(a)) for a in entries]
-                for L in self._local]
+        return self._local_matrices_of_coordinates(
+            [_coordinates(F, M[s][t]) for s in range(2) for t in range(2)])
+
+    def _local_matrices_of_coordinates(self, entries):
+        r"""
+        Return the data of :meth:`_local_matrices` for the matrix whose
+        entries `c_{00}, c_{01}, c_{10}, c_{11}` have the coordinate vectors
+        ``entries`` in the integral basis of `F`.
+
+        EXAMPLES:
+
+        The integral basis of `\QQ(\sqrt 5)` is `1, w`, so `w` has the
+        coordinates `(0, 1)`::
+
+            sage: from hilbert_modular_forms import ProjectiveLineNF
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: P1 = ProjectiveLineNF(F.ideal(3))
+            sage: local = P1._local_matrices_of_coordinates([[1, 0], [0, 0], [0, 1], [1, 0]])
+            sage: local == P1._local_matrices(matrix(F, [[1, 0], [w, 1]]))
+            True
+        """
+        return [L.local_data(entries) for L in self._local]
 
     def apply(self, M, m):
         r"""

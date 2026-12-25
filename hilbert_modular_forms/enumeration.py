@@ -184,6 +184,10 @@ def short_vector_matrix(gram, bound):
     norms = vector(ZZ, [1] * d) * V.elementwise_product(Gint * V)
     return V, [norm / den for norm in norms]
 
+# The GP function of vectors_with_values, compiled once.
+_WALK = []
+
+
 def vectors_with_values(grams, values):
     r"""
     Return the integer vectors `x`, up to sign, with `x G_s x^T = t_s` for
@@ -244,12 +248,13 @@ def vectors_with_values(grams, values):
     bound = targets[0].floor()
     if bound <= 0:
         return []
-    walk = pari("(G, b, T, H, S) -> my(L = List()); "
-                "forqfvec(v, G, b, if(v~*G*v == T && "
-                "sum(s = 1, #H, v~*H[s]*v != S[s]) == 0, listput(L, v))); "
-                "Vec(L)")
+    if not _WALK:
+        _WALK.append(pari("(G, b, T, H, S) -> my(L = List()); "
+                          "forqfvec(v, G, b, if(qfeval(G, v) == T && "
+                          "sum(s = 1, #H, qfeval(H[s], v) != S[s]) == 0, listput(L, v))); "
+                          "Vec(L)"))
     result = []
-    for column in walk(forms[0], bound, targets[0], forms[1:], targets[1:]):
+    for column in _WALK[0](forms[0], bound, targets[0], forms[1:], targets[1:]):
         v = tuple(int(c) for c in column)
         if next(c for c in v if c) < 0:
             v = tuple(-c for c in v)

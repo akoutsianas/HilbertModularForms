@@ -54,7 +54,11 @@ of odd degree (phase 7):
 - :class:`~hilbert_modular_forms.unit_group.QuaternionUnitGroup`: the finite
   group `\mathcal O^\times/\ZZ_F^\times`;
 - :class:`~hilbert_modular_forms.ideal_classes.RightIdealClasses`: the classes
-  of right ideals of a maximal or Eichler order.
+  of right ideals of a maximal or Eichler order;
+- :func:`~hilbert_modular_forms.storage.save_ideal_classes` and
+  :func:`~hilbert_modular_forms.storage.load_ideal_classes`: saving these
+  classes and their neighbours to a file, and loading them in another
+  session.
 
 EXAMPLES::
 
@@ -125,6 +129,8 @@ _LAZY_IMPORTS = {
     "LocalSplitting": "hilbert_modular_forms.splitting",
     "QuaternionUnitGroup": "hilbert_modular_forms.unit_group",
     "RightIdealClasses": "hilbert_modular_forms.ideal_classes",
+    "save_ideal_classes": "hilbert_modular_forms.storage",
+    "load_ideal_classes": "hilbert_modular_forms.storage",
     "ProjectiveLineNF": "hilbert_modular_forms.projective_line",
     "QuaternionicModularForms": "hilbert_modular_forms.quaternionic_forms",
     "WeightRepresentation": "hilbert_modular_forms.weight",

@@ -174,7 +174,7 @@ from sage.structure.sage_object import SageObject
 from sage.structure.unique_representation import UniqueRepresentation
 
 from hilbert_modular_forms.field import TotallyRealFieldData
-from hilbert_modular_forms.projective_line import ProjectiveLineNF
+from hilbert_modular_forms.projective_line import ProjectiveLineNF, _coordinates
 from hilbert_modular_forms.quaternion import (QuaternionIdealNF, _hnf,
                                               _new_lattice, maximal_order)
 from hilbert_modular_forms.weight import WeightRepresentation, weight_tuple
@@ -483,6 +483,96 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             True
         """
         return self._splitting(self._scales[i] * x)
+
+    def _local_matrices_of_conjugate(self, i, v):
+        r"""
+        Return the local matrices of the image of `\bar\alpha` modulo
+        `\mathfrak N`, for the element `\alpha` with coordinate vector ``v``
+        in `B`: the same as ``P1._local_matrices(self._matrix(i,
+        alpha.conjugate()))``, where ``P1`` is the projective line.
+
+        ALGORITHM:
+
+        The map from `\alpha` to the image of `x = d\bar\alpha` under the
+        splitting `s` is linear: if `a` holds the coordinates of `x` in the
+        basis `o_1, \ldots, o_{4n}` of `\mathcal O`, then
+        `s(x) = \sum_k a_k s(o_k)`. So it is the product of `v` with two
+        matrices, computed once (:meth:`_linear_splitting`): one gives `a`,
+        the other holds the coordinates of the entries of the `s(o_k)` in the
+        integral basis of `F`. This avoids the products of quaternions of
+        the splitting. When `a` has a denominator `e`, prime to
+        `\mathfrak N`, the image is `e^{-1} s(ex)`.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import QuaternionicModularForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: M = QuaternionicModularForms(QuaternionAlgebra(F, -1, -1), 3)
+            sage: C = M.quaternion_order()._coordinates
+            sage: P1 = M.projective_line()
+            sage: data = M.ideal_classes().hecke_data(F.ideal(7))
+            sage: all(M._local_matrices_of_conjugate(j, C.vector(alpha))
+            ....:     == P1._local_matrices(M._matrix(j, alpha.conjugate()))
+            ....:     for pairs in data for j, alpha in pairs)
+            True
+        """
+        T, V, m = self._linear_splitting(i)
+        a = v * T
+        e = a.denominator()
+        if e == 1:
+            scale = 1
+        else:
+            if e.gcd(m) != 1:
+                raise ValueError("the element is not integral at the primes "
+                                 "dividing the level")
+            scale = int(e.inverse_mod(m))
+            a = e * a
+        w = [int(c) * scale % m for c in a.change_ring(ZZ) * V]
+        n = len(w) // 4
+        return self._projective_line._local_matrices_of_coordinates(
+            [w[s * n:(s + 1) * n] for s in range(4)])
+
+    def _linear_splitting(self, i):
+        r"""
+        Return the matrices that :meth:`_local_matrices_of_conjugate` uses
+        for the class `i`, and the smallest positive integer in the level.
+
+        OUTPUT:
+
+        A triple `(T, V, m)`. The matrix `T` maps the coordinate vector of an
+        element `\alpha` of `B` to the coordinates of `d_i\bar\alpha` in the
+        basis of the order, where `d_i` is the scale of :meth:`_matrix`. Row
+        `k` of `V` holds the coordinates in the integral basis of `F` of the
+        four entries of the image of the `k`-th basis element of the order
+        modulo `\mathfrak N`.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import QuaternionicModularForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: M = QuaternionicModularForms(QuaternionAlgebra(F, -1, -1), 5*w - 3)
+            sage: T, V, m = M._linear_splitting(0)
+            sage: T.dimensions(), V.dimensions(), m
+            ((8, 8), (8, 8), 31)
+        """
+        cache = self.__dict__.setdefault('_linear_splittings', {})
+        if i in cache:
+            return cache[i]
+        O = self._order
+        C = O._coordinates
+        if 'V' not in cache:
+            F = C.field
+            rows = []
+            for y in O.basis():
+                M = self._splitting(y)
+                rows.append([c for s in range(2) for t in range(2)
+                             for c in _coordinates(F, M[s][t])])
+            cache['V'] = matrix(ZZ, rows)
+        T = C.conjugation * C.scalar_matrix(self._scales[i]) * O._inverse_basis_matrix()
+        cache[i] = (T, cache['V'], ZZ(self._level.smallest_integer()))
+        return cache[i]
 
     def _repr_(self):
         r"""
@@ -879,7 +969,8 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
         r"""
         Return the matrix of the operator `f \mapsto \sum f(j, \alpha^{-1}
         x)\rho(\bar\alpha)`, where for a point `(i, x)` the sum runs over
-        the pairs `(j, \alpha)` in ``pairs[i]``.
+        the pairs `(j, \alpha)` in ``pairs[i]``; each `\alpha` is given by
+        its coordinate vector in `B`.
 
         The element `\alpha` must lie in `\mathfrak a I_i I_j^{-1}` for an
         integral ideal `\mathfrak a`. Then
@@ -901,18 +992,19 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             sage: F.<w> = NumberField(x^2 - x - 1)
             sage: B = QuaternionAlgebra(F, -1, -1)
             sage: M = QuaternionicModularForms(B, 5*w - 3)
-            sage: M._point_map([[(0, B.one())]])
+            sage: one = M.quaternion_order()._coordinates.vector(1)
+            sage: M._point_map([[(0, one)]])
             [1 0]
             [0 1]
             sage: M = QuaternionicModularForms(B, 11, 4)
-            sage: M._point_map([[(0, B.one())]]) == 1
+            sage: M._point_map([[(0, one)]]) == 1
             True
 
         At the prime `(5w - 3)` of the level, each point has 31 neighbours,
         not 32::
 
             sage: M = QuaternionicModularForms(B, 5*w - 3)
-            sage: data = M.ideal_classes().hecke_data(F.ideal(5*w - 3))
+            sage: data = M.ideal_classes()._hecke_vectors(F.ideal(5*w - 3))
             sage: [sum(c) for c in M._point_map(data, partial=True).columns()]
             [31, 31]
         """
@@ -928,8 +1020,7 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
                         y = 0
                     else:
                         if key not in local:
-                            M = self._matrix(j, alpha.conjugate())
-                            local[key] = P1._local_matrices(M)
+                            local[key] = self._local_matrices_of_conjugate(j, alpha)
                         y = P1._image(local[key], x, partial)
                         if y is None:
                             continue
@@ -949,8 +1040,9 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
           Such a term adds `f(j, y)\rho(\bar\alpha)` to the value of the
           image of `f` at the point with number ``target`` in
           :meth:`points`. Here `y` is the number of a point of the projective
-          line, and terms with the same ``key`` must have the same
-          ``alpha``; ``alpha`` is not used in weight 2.
+          line, ``alpha`` is the coordinate vector of an element of `B`, and
+          terms with the same ``key`` must have the same ``alpha``; ``alpha``
+          is not used in weight 2.
 
         If `(j, y) = (j, \gamma y_0)`, where `y_0` is the point of its orbit
         in :meth:`points` and `\gamma \in \Gamma_j`, then `f(j, y) = f(j,
@@ -968,7 +1060,8 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             sage: F.<w> = NumberField(x^2 - x - 1)
             sage: B = QuaternionAlgebra(F, -1, -1)
             sage: M = QuaternionicModularForms(B, 5*w - 3)
-            sage: M._assemble([(0, 0, 0, B.one(), 0), (1, 0, 0, B.one(), 0)])
+            sage: one = M.quaternion_order()._coordinates.vector(1)
+            sage: M._assemble([(0, 0, 0, one, 0), (1, 0, 0, one, 0)])
             [1 1]
             [0 0]
         """
@@ -989,7 +1082,7 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             if not D.nrows():
                 continue
             if key not in actions:
-                actions[key] = W.action(alpha.conjugate())
+                actions[key] = W.action(self._order._coordinates.element(alpha).conjugate())
             g = self._transversal[j][y]
             if (j, g) not in units:
                 units[j, g] = W.action(self._elements[j][g].conjugate())
@@ -1024,7 +1117,7 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             [20 19]
         """
         partial = not P.is_coprime(self._level)
-        T = self._point_map(self._classes.hecke_data(P), partial)
+        T = self._point_map(self._classes._hecke_vectors(P), partial)
         T.set_immutable()
         return T
 
@@ -1067,7 +1160,11 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
         """
         a = self._check_coprime(a)
         classes = self._classes
-        pairs = [[classes.find(I * a)] for I in classes]
+        C = self._order._coordinates
+        pairs = []
+        for I in classes:
+            j, gamma = classes.find(I * a)
+            pairs.append([(j, C.vector(gamma))])
         S = self._point_map(pairs)
         S.set_immutable()
         return S
@@ -1381,7 +1478,8 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
                     L = _new_lattice(QuaternionIdealNF, C, _hnf(rows, C.dimension),
                                      _right_order=O)
                     j, gamma = classes.find(L)
-                    local = P1._local_matrices(self._matrix(j, gamma.conjugate()))
+                    gamma = C.vector(gamma)
+                    local = self._local_matrices_of_conjugate(j, gamma)
                     found[key] = (j, gamma, local)
                 j, gamma, local = found[key]
                 indices = [(0 if t >= line._size else line._size) if here else t

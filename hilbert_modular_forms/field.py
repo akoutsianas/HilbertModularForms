@@ -60,10 +60,52 @@ from sage.rings.integer_ring import ZZ
 from sage.rings.number_field.number_field import NumberField_generic
 from sage.rings.qqbar import AA
 from sage.rings.rational_field import QQ
+from sage.rings.real_mpfr import RealField
 from sage.structure.sage_object import SageObject
 from sage.structure.unique_representation import UniqueRepresentation
 
 from hilbert_modular_forms.enumeration import short_vectors
+
+
+# The search of TotallyRealFieldData._eisenstein_coefficients: for each trace
+# m = 1, ..., #T, the vectors u with (u - T[m])~ * GK * (u - T[m]) < B[m] give
+# the elements nu = m * v1 + K * u of trace m with Tr(nu^2) < m^2 (qfcvp,
+# which needs the integral matrix GK); those whose embeddings E * nu are all
+# positive are returned.
+_TOTALLY_POSITIVE_GP = r"""
+(GK, K, v1, E, T, B) ->
+my(R = List());
+for (m = 1, #T,
+  my(V = qfcvp(GK, T[m], B[m])[3]);
+  for (s = 1, #V,
+    my(nu = m * v1 + K * V[, s]);
+    if (vecmin(E * nu) > 0, listput(R, nu))));
+Vec(R)
+"""
+
+_TOTALLY_POSITIVE = []
+
+
+def _bezout(values):
+    r"""
+    Return ``(g, coefficients)``, where ``g`` is the greatest common divisor
+    of the integers ``values`` and the integers ``coefficients`` satisfy
+    ``sum(c * v for c, v in zip(coefficients, values)) == g``.
+
+    EXAMPLES::
+
+        sage: from hilbert_modular_forms.field import _bezout
+        sage: g, c = _bezout([6, 10, 15])
+        sage: g, sum(a * b for a, b in zip(c, [6, 10, 15]))
+        (1, 1)
+    """
+    g = ZZ.zero()
+    coefficients = []
+    for v in values:
+        d, a, b = g.xgcd(ZZ(v))
+        coefficients = [a * c for c in coefficients] + [b]
+        g = d
+    return g, coefficients
 
 
 class TotallyRealFieldData(UniqueRepresentation, SageObject):
@@ -143,6 +185,50 @@ class TotallyRealFieldData(UniqueRepresentation, SageObject):
             1
         """
         self._F = F
+        # answers of narrow_class_log() and totally_positive_generator(),
+        # by the Hermite normal form of the ideal (see _cached())
+        self._ideal_cache = {}
+
+    def _cached(self, name, I, compute):
+        r"""
+        Return ``compute(I)``, computed only once for each ideal ``I``.
+
+        The Hecke operators and the search for ideal classes ask for the same
+        ideals many times, and PARI's class group computations cost about a
+        millisecond. So the answers are kept, by the name of the method and
+        the Hermite normal form of ``I``, which identifies the ideal.
+
+        INPUT:
+
+        - ``name`` -- a string, the name of the method
+
+        - ``I`` -- a nonzero fractional ideal of `F`
+
+        - ``compute`` -- a function of ``I``
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import TotallyRealFieldData
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: K = TotallyRealFieldData(F)
+            sage: K.totally_positive_generator(F.ideal(3*a + 9))
+            18*a + 57
+
+        The second time, the answer comes from the cache, without computing
+        anything::
+
+            sage: K._cached('totally_positive_generator', F.ideal(3*a + 9), None)
+            18*a + 57
+        """
+        key = (name, str(I.pari_hnf()))
+        try:
+            return self._ideal_cache[key]
+        except KeyError:
+            pass
+        result = compute(I)
+        self._ideal_cache[key] = result
+        return result
 
     def _repr_(self):
         r"""
@@ -520,6 +606,21 @@ class TotallyRealFieldData(UniqueRepresentation, SageObject):
         I = self._F.ideal(I)
         if I.is_zero():
             raise ValueError("the zero ideal has no class")
+        return self._cached('narrow_class_log', I, self._narrow_class_log)
+
+    def _narrow_class_log(self, I):
+        r"""
+        Return the class of the nonzero ideal ``I`` in the narrow class group,
+        computed by PARI; :meth:`narrow_class_log` keeps the answers.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import TotallyRealFieldData
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 3)
+            sage: TotallyRealFieldData(F)._narrow_class_log(F.ideal(a))
+            (1,)
+        """
         cyc = self._narrow_class_group_invariants()
         log = self._narrow_ray_class_group().bnrisprincipal(I.pari_hnf(), 0)
         return tuple(ZZ(e) % c for e, c in zip(log, cyc))
@@ -835,6 +936,22 @@ class TotallyRealFieldData(UniqueRepresentation, SageObject):
         I = self._F.ideal(I)
         if I.is_zero():
             raise ValueError("the zero ideal has no totally positive generator")
+        return self._cached('totally_positive_generator', I,
+                            self._totally_positive_generator)
+
+    def _totally_positive_generator(self, I):
+        r"""
+        Return a totally positive generator of the nonzero ideal ``I``, or
+        ``None``; :meth:`totally_positive_generator` keeps the answers.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import TotallyRealFieldData
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: TotallyRealFieldData(F)._totally_positive_generator(F.ideal(2*w - 1))
+            w + 2
+        """
         if not I.is_principal():
             return None
         a = I.gens_reduced()[0]
@@ -957,23 +1074,76 @@ class TotallyRealFieldData(UniqueRepresentation, SageObject):
 
         These are the coefficients of `E_4/120 = 1/120 + 2q + 18q^2 + \cdots`,
         and `\zeta_F(-1) = 4/120 = 1/30`.
+
+        ALGORITHM:
+
+        A totally positive `\nu` of trace `m` has
+        `\mathrm{Tr}(\nu^2) < m^2`. The elements of trace `m` are
+        `\nu = m v_1 + \lambda`, where `v_1` has trace 1 and `\lambda` runs
+        through the lattice `\Lambda_0` of the elements of trace 0, and on
+        them `\mathrm{Tr}(\nu^2) = |\lambda - t_m|^2 + m^2/n` for a point
+        `t_m`, where `|\cdot|^2` is the form `\mathrm{Tr}(x^2)`. So for each
+        `m` PARI's ``qfcvp`` finds the `\lambda` with
+        `|\lambda - t_m|^2 < m^2(1 - 1/n)`, and only those with positive
+        real embeddings are kept, then checked exactly. Searching all the
+        elements with `\mathrm{Tr}(\nu^2) \leq M^2` instead visits many more:
+        about 2 million for a field of degree 6 and discriminant 300125,
+        against about 200000 here.
+
+        TESTS:
+
+        Over a field of degree 3, the coefficients agree with those found
+        by searching all the short vectors, as before::
+
+            sage: K = TotallyRealFieldData(NumberField(x^3 - x^2 - 2*x + 1, 'v'))
+            sage: c = K._eisenstein_coefficients(3)
+            sage: different = K.different()
+            sage: basis = (different ** -1).basis()
+            sage: G = matrix(QQ, [[(b * d).trace() for d in basis] for b in basis])
+            sage: from hilbert_modular_forms.enumeration import short_vectors
+            sage: d = [0] * 4
+            sage: for norm, v in short_vectors(G, 9):
+            ....:     nu = sum(vi * b for vi, b in zip(v, basis))
+            ....:     nu = nu if nu.trace() > 0 else -nu
+            ....:     if 0 < nu.trace() <= 3 and K.is_totally_positive(nu):
+            ....:         d[ZZ(nu.trace())] += sum(J.norm() for J in divisors(K.field().ideal(nu) * different))
+            sage: c == d
+            True
         """
         F = self._F
+        n = F.degree()
         different = self.different()
         basis = (different ** -1).basis()
         G = matrix(QQ, [[(b * c).trace() for c in basis] for b in basis])
-        traces = [b.trace() for b in basis]
+        traces = [ZZ(b.trace()) for b in basis]
+        # v1 has trace 1 (the traces of d^(-1) generate ZZ), and the columns
+        # of K span the elements of trace 0.
+        _, coefficients = _bezout(traces)
+        v1 = vector(ZZ, coefficients)
+        K = matrix(ZZ, [traces]).right_kernel_matrix().LLL().transpose()
+        GK = K.transpose() * G * K
+        h = K.transpose() * G * v1
+        center = -GK.inverse() * h
+        # the minimum of Tr(nu^2) for nu of trace 1, that is 1/n
+        base = v1 * G * v1 + center * h
+        targets = [m * center for m in range(1, M + 1)]
+        bounds = [m ** 2 * (1 - base) + QQ((1, 100)) for m in range(1, M + 1)]
+        # qfcvp needs an integral Gram matrix
+        den = GK.denominator()
+        GK = (den * GK).change_ring(ZZ)
+        bounds = [den * b for b in bounds]
+        E = matrix([[e(b) for b in basis] for e in F.embeddings(RealField(128))])
+        if not _TOTALLY_POSITIVE:
+            _TOTALLY_POSITIVE.append(pari(_TOTALLY_POSITIVE_GP))
+        found = _TOTALLY_POSITIVE[0](GK, K, pari(v1).Col(), E, targets, bounds)
         c = [ZZ.zero()] * (M + 1)
         sigma = {}
-        for norm, v in short_vectors(G, M ** 2):
-            m = ZZ(sum(vi * ti for vi, ti in zip(v, traces)))
-            if m < 0:
-                m, v = -m, -v
-            # A totally positive nu of trace m has Tr(nu^2) < m^2.
-            if m == 0 or m > M or norm >= m ** 2:
-                continue
+        for column in found:
+            v = [ZZ(t) for t in column]
+            m = sum(vi * ti for vi, ti in zip(v, traces))
             nu = sum(vi * b for vi, b in zip(v, basis))
-            if not self.is_totally_positive(nu):
+            if not (0 < m <= M and (nu ** 2).trace() < m ** 2
+                    and self.is_totally_positive(nu)):
                 continue
             a = F.ideal(nu) * different
             if a not in sigma:

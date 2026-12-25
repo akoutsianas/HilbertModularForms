@@ -7,7 +7,7 @@ eigenvalues. It follows the
 definite (Brandt matrix) method of Dembélé, Dembélé–Donnelly and Dembélé–Voight,
 the method behind Magma's `HilbertCuspForms`.
 
-**Status:** Phases 0 to 6 of the plan are done: the package skeleton, the
+**Status:** Phases 0 to 8 of the plan are done: the package skeleton, the
 test data, the arithmetic of totally real fields (class groups and narrow
 class groups, totally positive units and generators, ζ_F(−1) and Eichler's
 mass formula), quaternion algebras over them (maximal and Eichler orders,
@@ -19,7 +19,9 @@ or not (Phase 5). At the primes that divide the level there are the operators
 U_q and the Atkin–Lehner operators W_q, and the coefficients a(q) of newforms
 (Phase 6); they agree with the LMFDB. Over fields of odd degree, the package
 gives the forms that are new at some primes that divide the level exactly
-once (Phase 7). Faster code comes next (Phase 8); see `PLAN.md`.
+once (Phase 7). Phase 8 made the code faster, mostly at primes of large norm,
+and the classes of right ideals can be saved to a file and loaded in another
+session. See `PLAN.md` for the plan and what comes next.
 
 ## Example: Hilbert cusp forms
 
@@ -212,6 +214,24 @@ Quaternion orders over Q(√5) and Q(√10):
     sage: maximal_order(definite_quaternion_algebra(L)).right_ideal_classes().cardinality()
     4
 
+## Example: saving the classes
+
+The classes of right ideals and their neighbours at each prime are the slow
+part of the computation, and they are the same for every level and weight.
+They can be saved to a file, here over Q(√10) after the Hecke matrix at (7):
+
+    sage: from hilbert_modular_forms import HilbertCuspForms, save_ideal_classes, load_ideal_classes
+    sage: S = HilbertCuspForms(L, 3)
+    sage: T = S.hecke_matrix(7)
+    sage: O = S.quaternionic_modular_forms().quaternion_order()
+    sage: filename = tmp_filename(ext='.json.gz')     # or a name such as 'sqrt10.json.gz'
+    sage: save_ideal_classes(O, filename)
+
+In another session, `load_ideal_classes(filename)` gives the order back with
+its classes and their neighbours at (7), and the spaces over Q(√10) use them
+without computing them again. The file is in the JSON format, so loading it
+cannot run any code.
+
 ## Install
 
 From this folder:
@@ -258,6 +278,9 @@ the same way.
 - `hilbert_modular_forms/ideal_classes.py`: `RightIdealClasses`, the classes
   of right ideals of a maximal or Eichler order, with their neighbours and
   Brandt matrices.
+- `hilbert_modular_forms/storage.py`: `save_ideal_classes` and
+  `load_ideal_classes`, which save these classes and their neighbours to a
+  file and load them again.
 - `hilbert_modular_forms/projective_line.py`: `ProjectiveLineNF`, the
   projective line over Z_F/N.
 - `hilbert_modular_forms/quaternionic_forms.py`: `QuaternionicModularForms`,

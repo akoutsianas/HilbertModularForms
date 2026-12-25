@@ -3,9 +3,8 @@
 This plan was approved on 23 December 2026. The research behind it is in
 [RESEARCH.md](RESEARCH.md).
 
-**Status:** Phases 0 to 7 are done. Phase 8 (speed) is next; before it,
-Decision 4 must settle whether Cython is allowed. Odd weights, left out of
-Phase 5, are still open.
+**Status:** Phases 0 to 8 are done. Odd weights, left out of Phase 5, are
+still open (see "Backlog").
 
 ## Decisions
 
@@ -25,8 +24,9 @@ Answers of 23 December 2026 to the questions that came with the plan:
    classes) and through Sage's number-field functions. Where an exact method
    is just as easy, it is preferred to a numerical one; for example,
    ζ_F(−1) comes from Siegel's exact formula, and PARI's numerical `lfun`
-   only checks it in the tests. **Still open:** whether Cython is allowed in
-   Phase 8.
+   only checks it in the tests. **Cython:** on 25 December 2026 the user
+   decided not to use Cython for the moment; it stays in the backlog and may
+   be used later. So Phase 8 uses only Python and PARI.
 
 ## Findings during the work
 
@@ -94,8 +94,9 @@ Answers of 23 December 2026 to the questions that came with the plan:
   before) and N(P) = 401 takes 26 s. The time still grows at least like
   N(P)^2; finding one generator of each of the N(P) + 1 ideals of norm P
   would avoid the large search. Also, Sage's `is_coprime` and `is_integral`
-  for ideals cost about 1 ms each. For Phase 8. The doctests therefore
-  compare eigenvalues at primes of small norm.
+  for ideals cost about 1 ms each. The doctests therefore compared
+  eigenvalues at primes of small norm. Phase 8 solved both problems (see
+  "Speed (Phase 8)").
 - **The weight without a splitting field (Phase 5).** When k_i is even,
   Sym^{k_i−2} ⊗ det^{−(k_i−2)/2} is the space of harmonic polynomials of
   degree (k_i − 2)/2 on the trace zero quaternions, with B^× acting by
@@ -203,6 +204,68 @@ Answers of 23 December 2026 to the questions that came with the plan:
   newforms agree at the first ones. Run again in this way, 3.3.81.1 gives
   only one problem: the newform of 216.1-a1 also agrees with 216.1-b1.
 
+- **Speed (Phase 8).** Phase 8 uses only Python and PARI (Decision 4). The
+  results of the benchmarks (Hecke matrices, class numbers, ζ_F(−1)) are the
+  same as before Phase 8. The main changes:
+  - *Neighbours at large primes.* A neighbour of I_i at P is cut out by a
+    line ℓ in (Z_F/P)^2: the elements y of I_i I_j^{-1} whose matrix mod P
+    has its image in ℓ form a lattice M_ℓ of index N(P)^2, and the wanted α
+    are its vectors with Tr(nrd(y)/(νη)) = n, the smallest value that a
+    nonzero vector can have. PARI's `qfminim` finds them in a lattice of
+    rank 4n with no search through N(P)^2 vectors. This is the algorithm
+    `'lines'` of `hecke_data(P)`, and the old search is `'vectors'`.
+    `'lines'` needs P ∤ disc(B) and the norms of the representatives prime
+    to P. Over Q(√5), T_P at N(P) = 199 and 401 took 26 s together and now
+    takes under 1 s; the neighbours at N(P) = 10009 take 6 s, and at N(P) =
+    100019 they take 62 s.
+  - *The choice of the algorithm.* At small primes `'vectors'` is faster.
+    `hecke_data(P)` estimates the work of both: the number of vectors that
+    `'vectors'` goes through, from the volume of the ellipsoid, and 100 times
+    the expected number of searches of `'lines'`. On 111 primes over 7 orders
+    of degree 2 and 3, the choice was wrong 12 times, losing at most 36 ms
+    each; all 111 took 6.5 s, against 6.3 s with the best choice at each
+    prime, 18.9 s with `'vectors'` only and 10.7 s with `'lines'` only.
+  - *The class search.* A new neighbour is compared with the classes found so
+    far by the theta series of the left orders, before the slow equivalence
+    test. Three terms of the theta series were too few for orders of large
+    level. Now the number of terms m is the least one for which the ball of
+    radius m holds about 64 lattice vectors. Over Q(√5) at level norm 1891,
+    this splits the 36 classes into 15 groups instead of 3, and the class
+    search is about 3 times faster.
+  - *ζ_F(−1).* The totally positive ν with Tr(ν) = m satisfy Tr(ν^2) < m^2,
+    so in the plane Tr(ν) = m they lie in a ball of radius m·√(1 − 1/n)
+    around m/n. PARI's `qfcvp` lists the lattice points of each such ball.
+    For the sextic field of discriminant 300125, this takes about 4 s instead
+    of 80 s.
+  - *Smaller costs.* The narrow class and the totally positive generator of
+    an ideal are kept after the first use (each took a few ms). The matrix
+    mod N of a quaternion is a linear function of its coordinates, so it is
+    computed with one matrix product per class. When Z_F/p^e is cyclic, the
+    points of P^1 are pairs of integers mod p^e, and the matrices act on them
+    by integer arithmetic. The PARI functions are compiled once.
+  - *Saving to a file.* `save_ideal_classes(O, filename)` writes the classes
+    of right ideals and their neighbours at each prime known so far, and
+    `load_ideal_classes(filename)` reads them in another session. The file
+    is in the JSON format (gzip if the name ends in `.gz`) and holds only
+    numbers and strings, so loading it cannot run code, unlike a pickle.
+    Loading checks that the order is the same and that the masses of the
+    classes add up to Eichler's formula. Pickling the Sage objects with their
+    caches was not chosen, because of the PARI objects inside them.
+  - *Timings.* CPU time of seven benchmarks, each in a new process, with the
+    code of Phase 7 (commit 0a4fd10) and of Phase 8 run in turn, twice; the
+    mean of the two runs. The outputs are identical. The machine had other
+    work running, so the times vary by about 20%.
+
+    | benchmark | Phase 7 | Phase 8 |
+    |---|---|---|
+    | Q(√5): 4 levels (norms 124, 400, 199, 961), T_P and W_P up to norm 60, newforms | 6.6 s | 4.2 s |
+    | Q(√5): T_P at N(P) = 199 and 401, level (5w − 3) | 26.5 s | 0.8 s |
+    | Q(√5): orbits on P^1 at (81) and at 3(5w − 3)P_41 | 0.9 s | 1.0 s |
+    | Q(√5): classes of the Eichler order of level norm 1891 | 10.6 s | 3.2 s |
+    | 3.3.148.1: the LMFDB curves of conductor norm up to 40 | 13.0 s | 6.1 s |
+    | Q(√10): weight (4, 4), level (3), Hecke polynomials | 5.5 s | 5.5 s |
+    | ζ_F(−1) of the sextic field of discriminant 300125 | 80 s | 4.4 s |
+
 ## What the research found
 
 - **Compute on a quaternion algebra, not with q-expansions.** By
@@ -245,8 +308,8 @@ Take F = Q(√5), w = (1+√5)/2, and the level N = (5w − 3), a prime of norm 
 In weight k ≠ (2,…,2), the functions take values in a finite-dimensional
 representation W_k instead of numbers. Steps 1–2 and the neighbour data for
 each prime are slow, but they are done **once per field** and reused for every
-level and weight. A new level needs only steps 3–5, which are mostly linear
-algebra.
+level and weight, and they can be saved to a file (`save_ideal_classes`). A
+new level needs only steps 3–5, which are mostly linear algebra.
 
 ## Compared with Sage and Magma
 
@@ -378,12 +441,19 @@ prime to them. It is computed once per field and shared by all spaces.
   needs, for every level and weight, and it is saved after the first use.
   *Done in Phase 3*, with `brandt_matrix(p)`: the numbers of p-neighbours
   of each class in each class. Over Q these are Sage's Brandt matrices.
+  *Phase 8* added a second algorithm for large primes, chosen automatically
+  (see "Speed (Phase 8)").
 - `central_operator(a)`: the permutation I ↦ aI of the classes, for an ideal a
   of Z_F.
 
 *Example:* Q(√5) has 1 class; Q(√10) has 4 (Voight's book). Over Q(√85) the
 prime (3, w) swaps two pairs of the 8 classes; over Q(√10) the prime above 2
 fixes all 4 classes, because (2, √10)·O is principal.
+
+**`save_ideal_classes(O, filename)` and `load_ideal_classes(filename)`**
+(*Phase 8*) save the classes of right ideals of O and their neighbours at the
+primes computed so far to a file, and load them in another session (see
+"Speed (Phase 8)").
 
 ### Layer 3: level and weight
 
@@ -632,9 +702,16 @@ commit message, and the user makes the commit.
     over cubic fields (3.3.49.1-27.1-a2, sample lines of the data files, and
     the level 216.1 over 3.3.81.1).
 - **Phase 8, speed:** faster code for the P^1 orbits and the Hecke loops
-  (Cython only if the user agrees; see Decision 4), the elements of a given
-  norm at large primes (see "Findings during the work"), and saving the
-  per-field data to disk.
+  (in Python and PARI, without Cython; see Decision 4), the elements of a
+  given norm at large primes (see "Findings during the work"), and saving the
+  per-field data to disk. *Done* (see "Speed (Phase 8)").
+  - *Tests:* the two algorithms of `hecke_data` give the same neighbours, and
+    the same Hecke matrices, at primes of Q(√5) and Q(√10); T_P over Q(√5)
+    at N(P) = 401; the new search for ζ_F(−1) gives the same coefficients
+    as the old one over a cubic field; the fast paths for P^1 and for the
+    matrices mod N give the same results as the general code; saving and
+    loading the classes of Q(√10) gives the same Hecke matrix; the outputs
+    of seven benchmarks are the same as before Phase 8.
 - **Phase 9, Shimura curves:** full spaces in odd degree.
   - *Tests:* the examples of Greenberg–Voight and Voight (cubic fields of
     discriminant 1101 and 2057).
@@ -647,6 +724,18 @@ The code will also check itself in a debug mode:
 - In weight 2, each column of T_p adds up to N(p)+1.
 - The mass of the classes matches Eichler's formula.
 - The orbit sizes add up to #P^1.
+
+## Backlog
+
+Work that is not planned in a phase yet, but may be done later:
+
+- **Cython** for the inner loops (orbits on P^1, Hecke operators), if Python
+  and PARI are not fast enough. Not for the moment (decision of 25 December
+  2026).
+- **Odd weights** (all k_i odd), left out of Phase 5: they need a field that
+  splits B (see "Findings during the work").
+- **More levels in odd degree** with the definite method: the 2025 paper of
+  Hein, Tornaria and Voight (see "Limits and open points").
 
 ## Limits and open points
 
@@ -677,8 +766,7 @@ The code will also check itself in a debug mode:
   classes. Phase 3 does not need these searches: it uses the classes of the
   maximal order and the orbits on P^1. In Phase 3 the largest cost is the
   orbits on P^1 at a level that is a large power of one prime: at (81) over
-  Q(√5), with 7290 points, they take about 1–2 s. The same holds for ζ_F(−1): it takes about
-  0.1 s in degree 2 to 4 and under a second in degree 5, but 74 s for the
-  sextic field of discriminant 300125. Its search covers a ball much larger
-  than the region of totally positive elements; a search restricted to that
-  region would fix this (Phase 8).
+  Q(√5), with 7290 points, they take about 1–2 s. Phase 8 made the class
+  search about 3 times faster at norm 1891, and ζ_F(−1) of the sextic field
+  of discriminant 300125 now takes about 4 s instead of 80 s (see "Speed
+  (Phase 8)"). The searches still get slower as the degree grows.
