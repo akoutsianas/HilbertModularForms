@@ -46,12 +46,14 @@ Answers of 23 December 2026 to the questions that came with the plan:
   with χ(P) = −1 is purely imaginary, so its Hecke eigenvalue field is a CM
   field. With this convention the package finds the newform dimensions of the
   LMFDB over Q(√10): 2, 2, 3, 3 at the level (3), and 2, 2, 2 at the squares
-  of the primes above 3. Voight's ANTS IX paper counts 2, 2, 3, 3 over
-  Q(√65) at (5, w + 2); the package finds 2, 2, 6, because the last 6 forms
-  have the character χ and make one Galois orbit. Divided by √−1, their
-  eigenvalues become real and the orbit splits into 3 + 3, Voight's count.
-  The package keeps the convention of the LMFDB (decided on 24 December
-  2026). The test data keeps Voight's count, with a note.
+  of the primes above 3. Over Q(√65) at (5, w + 2) the package finds 2, 2, 6:
+  the last 6 forms have the character χ and make one Galois orbit over Q.
+  Voight's ANTS IX paper gives 2, 2, 3, 3, but prints the same characteristic
+  polynomial of T_P (P above 2) as the package, with a factor of degree 6 that
+  is irreducible over Q and is a product of two cubics over Q(√−1). So his
+  count matches the one over Q(√−1). The package counts orbits over Q, as the
+  LMFDB does (decided on 24 December 2026), and since 25 December 2026 the
+  test data does too.
 - **Old forms (Phase 4).** The method of Donnelly–Voight intersects the
   kernels of χ_q(T_q), where χ_q has the eigenvalues of *all* forms of lower
   level at once. At the level (99) over Q(√5) it needed 30 primes and took

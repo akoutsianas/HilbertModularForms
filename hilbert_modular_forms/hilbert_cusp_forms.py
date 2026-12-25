@@ -20,11 +20,11 @@ central character is a nontrivial character of the class group, as in Magma
 and the LMFDB. The option ``trivial_central_character=True`` keeps only the
 forms with trivial central character. When the central character `\chi` of
 a newform has order 2, its eigenvalue at a prime `P` with `\chi(P) = -1` is
-purely imaginary, so its Hecke eigenvalue field is a CM field. With this
-convention the newforms over `\QQ(\sqrt{10})` have the dimensions given in
-the LMFDB; some papers divide these eigenvalues by `\sqrt{-1}` instead,
-which splits such a newform into two Galois orbits (see
-:class:`HilbertCuspFormsAmbient`).
+purely imaginary, so its Hecke eigenvalue field is a CM field. A newform is
+an orbit under the Galois group over `\QQ`, so with this convention the
+newforms over `\QQ(\sqrt{10})` have the dimensions given in the LMFDB. Over
+`\QQ(\sqrt{-1})` such an orbit can split into two, as in the count of Voight
+at one level (see :class:`HilbertCuspFormsAmbient`).
 
 So far only fields of even degree and weights whose entries are all even are
 available. In parallel weight the Hecke matrices are rational. In a
@@ -938,29 +938,40 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
         sage: S.new_subspace().dimension()
         10
 
-    Voight lists newforms of dimensions 2, 2, 3 and 3. Here the last 6 forms
-    make one newform `f`, with central character `\chi`. Its Hecke
-    eigenvalue field is a CM field: the eigenvalues at the primes `P` with
-    `\chi(P) = -1`, such as the primes above 2, are purely imaginary.
-    Divided by `i = \sqrt{-1}`, these eigenvalues become real, and the 6
-    forms split into two Galois orbits of 3 forms, as in Voight's count. The
-    convention used here gives the dimensions of the LMFDB over
-    `\QQ(\sqrt{10})` (see :meth:`new_subspace`)::
+    Voight prints the characteristic polynomial of `T_P` on the new forms, for
+    either prime `P` above 2, and it is the same here::
+
+        sage: T = polygen(QQ, 'T')
+        sage: f6 = T^6 + 11*T^4 + 31*T^2 + 9
+        sage: voight = (T^2 - 2*T - 1) * (T^2 + 2*T - 1) * f6
+        sage: [S.new_subspace().hecke_polynomial(P, 'T') == voight
+        ....:  for P in K.primes_above(2)]
+        [True, True]
+
+    The factor of degree 6 is irreducible over `\QQ`, so over `\QQ` these 6
+    forms make one newform `f`, with central character `\chi`. Voight lists
+    newforms of dimensions 2, 2, 3 and 3: his 3 and 3 match the two factors of
+    this polynomial over `\QQ(\sqrt{-1})`. We count the orbits over `\QQ`, as
+    the LMFDB does over `\QQ(\sqrt{10})` (see :meth:`new_subspace`)::
 
         sage: [g.dimension() for g in S.newforms()]
         [2, 2, 6]
+        sage: G.<i> = QuadraticField(-1)
+        sage: f6.change_ring(G).factor()
+        (T^3 - i*T^2 + 5*T - 3*i) * (T^3 + i*T^2 + 5*T + 3*i)
+
+    The Hecke eigenvalue field of `f` is a CM field: the eigenvalues at the
+    primes `P` with `\chi(P) = -1`, which are the primes that are not
+    principal, are purely imaginary::
+
         sage: f = S.newforms()[2]
         sage: f.hecke_eigenvalue_field().is_CM()
         True
         sage: P = K.primes_above(2)[0]
         sage: P.is_principal()
         False
-        sage: h = f.hecke_polynomial(P); h
+        sage: f.hecke_polynomial(P)
         x^6 + 11*x^4 + 31*x^2 + 9
-        sage: G.<i> = QuadraticField(-1)
-        sage: y = polygen(G, 'y')
-        sage: h(i*y).change_ring(QQ).factor()
-        (-1) * (y^3 - y^2 - 5*y + 3) * (y^3 + y^2 - 5*y - 3)
 
     TESTS::
 
@@ -1755,6 +1766,23 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             59 f2 1 1
             59 f3 1 1
 
+        The paper does not say which real place has the weight 2. Exchanging
+        the two weights conjugates the eigenvalues: the forms of weight
+        `(2, 4)` in the order of ``F.real_embeddings()``, at the same levels
+        and primes, have the values of the paper with `w` replaced by
+        `1 - w`::
+
+            sage: sigma = F.hom([1 - w])
+            sage: for column in DEMBELE_WEIGHT_2_4:
+            ....:     N = {11: w + 3, 59: 2*w + 7}[column.level_norm]
+            ....:     found = [f for f in HilbertCuspForms(F, N, [2, 4]).newforms()
+            ....:              if all(f.hecke_eigenvalue(F(p)) == sigma(F(v)) for (p,), v in column.eigenvalues)]
+            ....:     print(column.level_norm, column.label, len(found))
+            11 f 1
+            59 f1 1
+            59 f2 1
+            59 f3 1
+
         Over `\QQ(\sqrt{10})`, the newforms at the levels of the test data,
         with all central characters, as in the LMFDB::
 
@@ -1818,15 +1846,14 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
 
         The spaces of the test data over fields of even degree whose new
         part is known: their dimension, the dimension of the new subspace,
-        the dimensions of the newforms, and the old parts. Over
-        `\QQ(\sqrt{65})` the data gives Voight's count of the newforms,
-        which uses another convention (see :class:`HilbertCuspFormsAmbient`),
-        so it is left out here::
+        the dimensions of the newforms, and the old parts. Where the data
+        does not give the dimension of the whole space, it does not give the
+        old parts either::
 
             sage: from hilbert_modular_forms.tests.known_values import DIMENSIONS, FIELDS
             sage: for d in DIMENSIONS:
             ....:     field = FIELDS[d.field]
-            ....:     if (field.degree % 2 or d.weight != 2 or d.field == 'Q(sqrt65)'
+            ....:     if (field.degree % 2 or d.weight != 2
             ....:             or (d.new_dimension, d.newform_dimensions) == (None, None)):
             ....:         continue
             ....:     K = NumberField(QQ['x'](field.polynomial), field.generator)
@@ -1838,7 +1865,7 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             ....:           d.dimension in (None, S.dimension())
             ....:           and d.new_dimension in (None, S.new_subspace().dimension())
             ....:           and d.newform_dimensions in (None, tuple(newforms))
-            ....:           and sorted(d.old_parts) == old)
+            ....:           and (d.dimension is None or sorted(d.old_parts) == old))
             Q(sqrt5) ('5*w - 3',) 1 [1] [] True
             Q(sqrt5) ('5*w - 2',) 1 [1] [] True
             Q(sqrt5) ('3*w + 7',) 2 [2] [] True
@@ -1850,6 +1877,7 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             Q(sqrt10) ('1',) 2 [2] [] True
             Q(sqrt10) ('3', 'a + 1') 4 [] [(2, 2)] True
             Q(sqrt10) ('3',) 18 [2, 2, 3, 3] [(2, 4)] True
+            Q(sqrt65) ('5', 'w + 2') 18 [2, 2, 6] [(1, 2), (1, 2), (2, 2)] True
         """
         return list(self._decomposition())
 
@@ -2305,6 +2333,38 @@ class HilbertNewform(SageObject):
             (1, 4)
             sage: g.hecke_eigenvalue_field()
             Number Field in e with defining polynomial x^4 - 6*x^2 - 2*x + 5
+
+        No single eigenvalue need generate this field. Over
+        `\QQ(\sqrt{15})` at the level `(5, \sqrt{15})`, the field of the
+        newform of dimension 8 is generated by `\sqrt{17}`, `\sqrt{-1}` and
+        the square root of `(5 + \sqrt{17})/2` ([DV2013]_, Example 4.5),
+        while each eigenvalue has degree 2 or 4::
+
+            sage: L.<r> = NumberField(x^2 - 15)
+            sage: f, = HilbertCuspForms(L, L.ideal(5, r)).newforms()
+            sage: E = f.hecke_eigenvalue_field()
+            sage: E.degree()
+            8
+            sage: primes_ = [P for p in [2, 3, 7, 11, 17]
+            ....:            for P in L.primes_above(p) if P.norm() <= 17]
+            sage: a = [f.hecke_eigenvalue(P) for P in primes_]
+            sage: sorted({c.minpoly().degree() for c in a})
+            [2, 4]
+            sage: t = polygen(E)
+            sage: roots = (t^2 - 17).roots(multiplicities=False)
+            sage: len((t^2 + 1).roots()), len(roots)
+            (2, 2)
+            sage: any((t^2 - (5 + s)/2).roots() for s in roots)
+            True
+
+        The reason is the central character of `f`: it is the nontrivial
+        character of the class group, so `a_P` is real when `P` is principal
+        and purely imaginary when it is not::
+
+            sage: all(all((z.real() > 0) == P.is_principal()
+            ....:         for z in (c^2).complex_embeddings())
+            ....:     for P, c in zip(primes_, a) if c)
+            True
         """
         f = self._polynomial
         K = f.base_ring()

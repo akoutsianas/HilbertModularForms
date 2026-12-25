@@ -344,15 +344,18 @@ DIMENSIONS = [
               algebra="definite, ramified at 3 and at the 3 real places",
               source=MAGMA),
     Dimension('Q(sqrt65)', ('5', 'w + 2'), 5, 2, None, new_dimension=10,
-              newform_dimensions=(2, 2, 3, 3),
+              newform_dimensions=(2, 2, 6),
               source=VOIGHT_ANTS_IX + ", Example 2",
               note="the definite and the indefinite method agree. The 10 "
                    "count all central characters; 4 of them have trivial "
                    "central character (computed in phase 3). The other 6 "
-                   "make one Galois orbit in the convention of the package, "
-                   "whose eigenvalues at the primes P with chi(P) = -1 are "
-                   "purely imaginary; divided by sqrt(-1), they give two "
-                   "orbits of 3 forms, Voight's count (phase 4)"),
+                   "make one Galois orbit over Q: in the characteristic "
+                   "polynomial of T_P that Voight prints for P above 2, "
+                   "(T^2 - 2T - 1) "
+                   "(T^2 + 2T - 1) (T^6 + 11T^4 + 31T^2 + 9), the factor of "
+                   "degree 6 is irreducible over Q. He gives the dimensions "
+                   "2, 2, 3, 3: his 3, 3 match the two cubic factors of it over "
+                   "Q(sqrt(-1)). We list the orbits over Q, as the LMFDB does"),
     Dimension('cubic 2057', ('1',), 1, 2, 2, source=VOIGHT_ANTS_IX,
               note="needs the indefinite method (odd degree)"),
 ]
@@ -476,8 +479,9 @@ ORBITS = [
     Orbits('Q(sqrt5)', ('3*w + 7',), 61, 62, 60, (30, 20, 12),
            source=DEMBELE_VOIGHT + ", Examples 4.4 and 4.6 (recomputed in "
                                    "Sage during the research)",
-           note="stabilizers of orders 2, 3, 5; Example 4.6 prints them in "
-                "the wrong order"),
+           note="the points (1:0), (1:1) and (23:1) have stabilizers of "
+                "orders 2, 3 and 5; Example 4.6 gives 2, 5 and 3 (checked "
+                "with the matrices of the paper on 25 December 2026)"),
 ]
 
 #: Maximal orders of the quaternion algebra ramified only at the real places.

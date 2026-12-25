@@ -2,6 +2,8 @@
 
 An automated research run made this report on 21 December 2026 to prepare [PLAN.md](PLAN.md). It searched the web, read 22 sources and took 95 claims from them. 25 of the claims were each checked by 3 independent checkers: 22 passed and 3 were rejected. The findings below merge the claims that passed.
 
+**Update, 25 December 2026.** Two things have changed since this report was made. First, it was written under a no-PARI rule, which was lifted on 23 December 2026 (PLAN.md, point 4), so the remarks in claim 5 and in caveats 8 and 10 that rule out PARI no longer apply. Second, claim 10 quotes Voight's splitting 2 + 2 + 3 + 3 over Q(√65): it matches the splitting over Q(√−1). Over Q the dimensions are 2, 2 and 6 (PLAN.md, "Findings during the work").
+
 The checkers read the sources; they did not test any code. Before you rely on a detail, read the source it cites. A vote such as 2-1 means that two checkers confirmed a claim and one rejected it. The vote lines name the checked claims by their number in the run's list of 25 claims.
 
 ## The question
