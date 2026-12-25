@@ -17,6 +17,24 @@ the cuspidal quaternionic modular forms of level `\mathfrak N` on `B` (see
 :mod:`~hilbert_modular_forms.quaternionic_forms`). As in Sage's
 ``BrandtModule``, a form is a vector, not a `q`-expansion.
 
+**Forms that are new at some primes.** Let `\mathfrak D` be a product of
+distinct primes that divide `\mathfrak N` exactly once. The option
+``new_at`` gives the space `S_k(\mathfrak N)^{\mathfrak D\text{-new}}` of
+the forms that are new at every prime of `\mathfrak D`. When the number of
+these primes has the parity of the degree of `F`, there is a totally definite
+quaternion algebra `B` that is ramified exactly at the real places and at the
+primes of `\mathfrak D`. By the Jacquet--Langlands correspondence, this space
+has the Hecke matrices of the cuspidal quaternionic modular forms of level
+`\mathfrak N/\mathfrak D` on `B`. Over a field of odd degree, an algebra
+ramified at no prime does not exist, so these are the spaces that are
+available there. For example, over a cubic field the forms of level
+`\mathfrak N` that are new at a prime `\mathfrak p \| \mathfrak N` include
+the newforms of the elliptic curves of conductor `\mathfrak N`. At a prime
+`\mathfrak p \mid \mathfrak D`, the operator `U_\mathfrak p` comes from
+the single neighbour of each ideal class, and `W_\mathfrak p =
+-U_\mathfrak p / N(\mathfrak p)^{(w-2)/2}`, where `w` is the largest entry
+of the weight.
+
 When the class group of `F` is not trivial, the space contains forms whose
 central character is a nontrivial character of the class group, as in Magma
 and the LMFDB. The option ``trivial_central_character=True`` keeps only the
@@ -28,8 +46,9 @@ newforms over `\QQ(\sqrt{10})` have the dimensions given in the LMFDB. Over
 `\QQ(\sqrt{-1})` such an orbit can split into two, as in the count of Voight
 at one level (see :class:`HilbertCuspFormsAmbient`).
 
-So far only fields of even degree and weights whose entries are all even are
-available. In parallel weight the Hecke matrices are rational. In a
+So far all the entries of the weight must be even, and over a field of odd
+degree the option ``new_at`` must be given. In parallel weight the Hecke
+matrices are rational. In a
 non-parallel weight `k` their entries lie in a number field `K`, the field
 of definition of `k` (see :mod:`~hilbert_modular_forms.weight`); over a
 quadratic field `F` this is `F` itself, and an element `c` of `F` stands for
@@ -125,6 +144,26 @@ Ramanujan bound `|a_P| \leq 2 N(P)^{(k-1)/2}`. The first cusp form of level
     sage: a^2 <= 4 * 4^5
     True
 
+Over the real subfield `K` of `\QQ(\zeta_7)`, of degree 3, the elliptic
+curve `E` of the LMFDB with label 3.3.49.1-27.1-a2 has conductor `(3)`, of
+norm 27, and split multiplicative reduction at `(3)`. It gives the newform of
+level `(3)`: the coefficients `a(P)` of the two agree, and at `(3)` they are
+`a((3)) = 1` and the Atkin--Lehner sign `-1`, the local root number of `E`.
+The field and `E` are written as in the LMFDB::
+
+    sage: K.<w> = NumberField(x^3 - x^2 - 2*x + 1)
+    sage: E = EllipticCurve(K, [0, -w, w, -4 - w + 2*w^2, 4 + w - 2*w^2])
+    sage: E.conductor()
+    Fractional ideal (3)
+    sage: f, = HilbertCuspForms(K, 3, new_at=3).newforms()
+    sage: all(f.hecke_eigenvalue(P) == E.reduction(P).trace_of_frobenius()
+    ....:     for P in K.primes_of_bounded_norm(50) if P != K.ideal(3))
+    True
+    sage: f.hecke_eigenvalue(3), f.atkin_lehner_eigenvalue(3)
+    (1, -1)
+    sage: E.local_data(3).bad_reduction_type()
+    1
+
 REFERENCES:
 
 - [Dem2005] L. Dembélé, *Explicit computations of Hilbert modular forms on
@@ -160,10 +199,11 @@ from hilbert_modular_forms.quaternionic_forms import (QuaternionicModularForms,
 _PRIME_LIMIT = 50
 
 
-def HilbertCuspForms(F, N, k=2, trivial_central_character=False):
+def HilbertCuspForms(F, N, k=2, trivial_central_character=False, new_at=None):
     r"""
     Return the space `S_k(\mathfrak N)` of Hilbert cusp forms of weight `k`
-    and level `\mathfrak N` over the totally real field `F`.
+    and level `\mathfrak N` over the totally real field `F`, or its subspace
+    of the forms that are new at the primes of ``new_at``.
 
     INPUT:
 
@@ -175,9 +215,18 @@ def HilbertCuspForms(F, N, k=2, trivial_central_character=False):
       ``F.real_embeddings()``
     - ``trivial_central_character`` -- (default: ``False``) if ``True``,
       keep only the forms with trivial central character
+    - ``new_at`` -- (default: ``None``) a product `\mathfrak D` of distinct
+      primes that divide `\mathfrak N` exactly once, as an ideal or a
+      generator of it. If it is given, the space is the subspace
+      `S_k(\mathfrak N)^{\mathfrak D\text{-new}}` of the forms that are new
+      at every prime of `\mathfrak D`. The number of these primes must
+      have the parity of the degree of `F` (see the top of this module).
+      Over a field of even degree, the forms that are new at an odd number
+      of primes are found with :meth:`HilbertCuspFormsAmbient.new_subspace`
+      instead.
 
-    So far `F` must have even degree and every entry of the weight must be
-    even.
+    So far every entry of the weight must be even, and over a field of odd
+    degree ``new_at`` must be given.
 
     OUTPUT: a :class:`HilbertCuspFormsAmbient`
 
@@ -236,9 +285,36 @@ def HilbertCuspForms(F, N, k=2, trivial_central_character=False):
         sage: [HilbertCuspForms(F, N, [2, 4]).dimension() for N in [w + 3, 2*w + 7, 30]]
         [1, 3, 74]
 
+    Over the real subfield `K` of `\QQ(\zeta_7)`, a field of degree 3, the
+    option ``new_at`` is needed. At the level `(3)`, of norm 27, there is one
+    form. Its eigenvalues at the primes of norm 7, 8 and 13 are those of
+    Magma's handbook::
+
+        sage: K.<a> = NumberField(x^3 + x^2 - 2*x - 1)
+        sage: S = HilbertCuspForms(K, 3, new_at=3); S
+        Hilbert cusp forms of weight 2 and level (3), new at (3), over Number Field in a with defining polynomial x^3 + x^2 - 2*x - 1
+        sage: S.dimension()
+        1
+        sage: [(P.norm(), S.hecke_matrix(P)[0, 0]) for P in K.primes_of_bounded_norm(13)]
+        [(7, -5), (8, -4), (13, 1), (13, 1), (13, 1)]
+
+    Over `\QQ`, as a field of degree 1, the forms of level 11 are new at 11.
+    They are the newform of the elliptic curve `E = X_0(11)`, with `a_2(E)
+    = -2`, `a_{11}(E) = 1` and the Atkin--Lehner sign `-1`::
+
+        sage: Q = NumberField(x - 1, 'b')
+        sage: S = HilbertCuspForms(Q, 11, new_at=11)
+        sage: S.hecke_matrix(2), S.hecke_matrix(11), S.atkin_lehner_operator(11).matrix()
+        ([-2], [1], [-1])
+        sage: E = EllipticCurve('11a')
+        sage: E.ap(2), E.ap(11), E.modular_form().atkin_lehner_eigenvalue()
+        (-2, 1, -1)
+
     The same object is returned for equal input::
 
         sage: HilbertCuspForms(F, 5*w - 3) is HilbertCuspForms(F, F.ideal(5*w - 3), (2, 2))
+        True
+        sage: HilbertCuspForms(F, 5*w - 3) is HilbertCuspForms(F, 5*w - 3, new_at=1)
         True
 
     TESTS::
@@ -250,7 +326,23 @@ def HilbertCuspForms(F, N, k=2, trivial_central_character=False):
         sage: HilbertCuspForms(NumberField(x - 1, 'c'), 11)
         Traceback (most recent call last):
         ...
-        NotImplementedError: only fields of even degree are available so far
+        NotImplementedError: over a field of odd degree, give the primes new_at which the forms are new
+        sage: HilbertCuspForms(Q, 22, new_at=22)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: the number of primes of new_at must have the parity of the degree of the field
+        sage: HilbertCuspForms(Q, 44, new_at=2)
+        Traceback (most recent call last):
+        ...
+        ValueError: new_at must be a product of distinct primes that divide the level exactly once
+        sage: HilbertCuspForms(Q, 22, new_at=3)
+        Traceback (most recent call last):
+        ...
+        ValueError: new_at must be a product of distinct primes that divide the level exactly once
+        sage: HilbertCuspForms(Q, 22, new_at=0)
+        Traceback (most recent call last):
+        ...
+        ValueError: new_at must be a nonzero integral ideal
         sage: HilbertCuspForms(F, 5*w - 3, 3)
         Traceback (most recent call last):
         ...
@@ -264,7 +356,7 @@ def HilbertCuspForms(F, N, k=2, trivial_central_character=False):
         ...
         ValueError: the level must be a nonzero integral ideal
     """
-    return HilbertCuspFormsAmbient(F, N, k, trivial_central_character)
+    return HilbertCuspFormsAmbient(F, N, k, trivial_central_character, new_at)
 
 
 def _divisors(N):
@@ -382,10 +474,15 @@ def _restrict(T, W):
 
 class _DefiniteBackEnd(SageObject):
     r"""
-    The definite method for Hilbert cusp forms over a field of even degree.
+    The definite method for the Hilbert cusp forms of level `\mathfrak N`
+    that are new at the primes of `\mathfrak D`.
 
-    The forms are the cuspidal quaternionic modular forms on the quaternion
-    algebra over `F` that is ramified exactly at the real places. In
+    The forms are the cuspidal quaternionic modular forms of level
+    `\mathfrak N/\mathfrak D` on the quaternion algebra over `F` that is
+    ramified exactly at the real places and at the primes of `\mathfrak D`.
+    The number of these primes must have the parity of the degree of `F`;
+    if `F` has even degree, `\mathfrak D` can be `(1)`, which gives all the
+    forms of level `\mathfrak N`. In
     parallel weight 2 they are written in a basis of the lattice of the
     cuspidal forms with integer values, reduced with LLL. The Hecke
     operators preserve this lattice, so their matrices have integer
@@ -394,15 +491,17 @@ class _DefiniteBackEnd(SageObject):
 
     A back end gives the dimension of the space and the matrices of the
     Hecke operators in a fixed basis. :class:`HilbertCuspFormsAmbient` uses
-    only these, so another method, for example on Shimura curves for fields
-    of odd degree, can be added as another back end.
+    only these, so another method, for example on Shimura curves for all
+    the forms over fields of odd degree, can be added as another back end.
 
     INPUT:
 
-    - ``F`` -- a totally real field of even degree
+    - ``F`` -- a totally real field
     - ``N`` -- a nonzero integral ideal of `\ZZ_F`
     - ``k`` -- the weight, as a tuple
     - ``trivial_central_character`` -- a boolean
+    - ``D`` -- (default: `(1)`) a product of distinct primes that divide
+      ``N`` exactly once
 
     EXAMPLES::
 
@@ -415,8 +514,15 @@ class _DefiniteBackEnd(SageObject):
         2
         sage: E.hecke_matrix(F.ideal(2)).charpoly()
         x^2 + 2*x - 4
+
+    Over `\QQ`, as a field of degree 1, the forms of level 15 that are new
+    at 5 come from the algebra ramified at 5, at the level 3::
+
+        sage: Q = NumberField(x - 1, 'b')
+        sage: _DefiniteBackEnd(Q, Q.ideal(15), (2,), False, Q.ideal(5))
+        Definite back end for Quaternionic modular forms of weight 2 and level Fractional ideal (3) on Quaternion Algebra (-2, -5) with base ring Number Field in b with defining polynomial x - 1, of dimension 2
     """
-    def __init__(self, F, N, k, trivial_central_character):
+    def __init__(self, F, N, k, trivial_central_character, D=None):
         r"""
         Initialize ``self``.
 
@@ -431,7 +537,10 @@ class _DefiniteBackEnd(SageObject):
             sage: [_DefiniteBackEnd(F, F.ideal(1), (2, 2), c).dimension() for c in [False, True]]
             [4, 2]
         """
-        M = QuaternionicModularForms(definite_quaternion_algebra(F), N, k)
+        if D is None:
+            D = F.ideal(1)
+        B = definite_quaternion_algebra(F, [P for P, _ in D.factor()])
+        M = QuaternionicModularForms(B, N / D, k)
         S = M.cuspidal_subspace()
         if trivial_central_character:
             S = S.intersection(M.trivial_character_subspace())
@@ -443,6 +552,7 @@ class _DefiniteBackEnd(SageObject):
         else:
             B = S.echelonized_basis_matrix()
         self._forms = M
+        self._new_at = D
         self._basis = B
         self._basis.set_immutable()
 
@@ -557,6 +667,13 @@ class _DefiniteBackEnd(SageObject):
 
         - ``Q`` -- a divisor of the level that is coprime to its cofactor
 
+        The part of `\mathfrak Q` that is coprime to `\mathfrak D` gives
+        the Atkin--Lehner operator of the quaternionic modular forms. At a
+        prime `\mathfrak p` of `\mathfrak D`, `W_\mathfrak p =
+        -T_\mathfrak p/N(\mathfrak p)^{(w-2)/2}`, where `w` is the largest
+        entry of the weight (see the top of
+        :mod:`~hilbert_modular_forms.quaternionic_forms`).
+
         EXAMPLES::
 
             sage: from hilbert_modular_forms.hilbert_cusp_forms import _DefiniteBackEnd
@@ -565,8 +682,24 @@ class _DefiniteBackEnd(SageObject):
             sage: E = _DefiniteBackEnd(F, F.ideal(6*w - 3), (2, 2), False)
             sage: E.atkin_lehner_matrix(F.ideal(3)), E.atkin_lehner_matrix(F.ideal(6*w - 3))
             ([-1], [1])
+
+        With `\mathfrak D = (6w - 3)`, the level, the same form comes from
+        the algebra ramified at `(2w - 1)` and `(3)`, and the signs are the
+        same::
+
+            sage: E = _DefiniteBackEnd(F, F.ideal(6*w - 3), (2, 2), False, F.ideal(6*w - 3))
+            sage: E.atkin_lehner_matrix(F.ideal(3)), E.atkin_lehner_matrix(F.ideal(6*w - 3))
+            ([-1], [1])
         """
-        return self._on_cusp_forms(self._forms.atkin_lehner_operator(Q))
+        M = self._forms
+        D = self._new_at
+        ramified = Q + D
+        T = M.atkin_lehner_operator(Q / ramified)
+        if not ramified.is_one():
+            w = max(M.weight())
+            sign = (-1) ** len(ramified.factor())
+            T = sign * T * M.hecke_matrix(ramified) / ramified.norm() ** ((w - 2) // 2)
+        return self._on_cusp_forms(T)
 
     def _on_cusp_forms(self, T):
         r"""
@@ -651,6 +784,24 @@ class _HilbertCuspFormsSpace(SageObject):
             (2, 2)
         """
         return self.ambient()._weight
+
+    def new_at(self):
+        r"""
+        Return the ideal `\mathfrak D` of the option ``new_at``: the forms in
+        ``self`` are new at the primes that divide it. Without this option it
+        is `(1)`.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: HilbertCuspForms(F, 6).new_at()
+            Fractional ideal (1)
+            sage: HilbertCuspForms(F, 6, new_at=6).new_subspace().new_at()
+            Fractional ideal (6)
+        """
+        return self.ambient()._new_at
 
     def is_ambient(self):
         r"""
@@ -1069,21 +1220,85 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
         sage: f.hecke_polynomial(P)
         x^6 + 11*x^4 + 31*x^2 + 9
 
+    The forms that are new at some primes. Over `\QQ`, as a field of degree
+    1, the forms of level 22 that are new at 11 are the two old forms of the
+    elliptic curve `X_0(11)`: they are old at 2. The forms of level 30 that
+    are new at 2, 3 and 5 are the newform of the curve 30a; its signs are
+    `-a_p`::
+
+        sage: Q = NumberField(x - 1, 'b')
+        sage: S = HilbertCuspForms(Q, 22, new_at=11)
+        sage: S.dimension(), S.old_subspace(2).dimension(), S.new_subspace(11).dimension()
+        (2, 2, 2)
+        sage: [V.newform().level() for V in S.decomposition()]
+        [Fractional ideal (11)]
+        sage: f, = HilbertCuspForms(Q, 30, new_at=30).newforms()
+        sage: E = EllipticCurve('30a')
+        sage: all(f.hecke_eigenvalue(p) == E.ap(p) for p in prime_range(50))
+        True
+        sage: [f.atkin_lehner_eigenvalue(p) for p in [2, 3, 5]], [E.ap(p) for p in [2, 3, 5]]
+        ([1, -1, 1], [-1, 1, -1])
+
+    Over `\QQ(\sqrt{10})`, the forms of level `(3) = P P'` that are new at
+    both primes are the 10 new forms, also those whose central character is
+    not trivial. With ``new_at`` they come from the algebra ramified at `P`
+    and `P'`, and the Atkin--Lehner operators at these primes come from
+    `U_P` and `U_{P'}`. The operators have the characteristic polynomials of
+    the new subspace of the whole space::
+
+        sage: L.<a> = NumberField(x^2 - 10)
+        sage: S = HilbertCuspForms(L, 3, new_at=3)
+        sage: V = HilbertCuspForms(L, 3).new_subspace()
+        sage: S.dimension(), V.dimension()
+        (10, 10)
+        sage: P, P2 = L.primes_above(3)
+        sage: all(S.hecke_polynomial(q) == V.hecke_polynomial(q) for q in [L.ideal(2, a), P])
+        True
+        sage: all(S.atkin_lehner_operator(q).charpoly() == V.atkin_lehner_operator(q).charpoly()
+        ....:     for q in [P, P2])
+        True
+        sage: [g.atkin_lehner_eigenvalue(P)^2 for g in S.newforms()]
+        [-1, -1, 1, 1]
+
     TESTS::
 
         sage: S = HilbertCuspForms(F, 5*w - 3)
         sage: TestSuite(S).run()
         sage: loads(dumps(S)) is S
         True
+        sage: S = HilbertCuspForms(Q, 22, new_at=11)
+        sage: TestSuite(S).run()
+        sage: loads(dumps(S)) is S
+        True
+
+    Over `\QQ`, the spaces with ``new_at`` have the Hecke polynomials and the
+    newforms of Sage's modular symbols, also in weight 4::
+
+        sage: for N, k, D in [(15, 2, 5), (30, 2, 30), (35, 2, 7), (14, 4, 7), (21, 4, 3)]:
+        ....:     S = HilbertCuspForms(Q, N, k, new_at=D)
+        ....:     M = ModularSymbols(N, k, sign=1).cuspidal_subspace()
+        ....:     for p in prime_divisors(D):
+        ....:         M = M.new_subspace(p)
+        ....:     print(N, k, D, S.dimension(), M.dimension(),
+        ....:           all(S.hecke_polynomial(q) == M.hecke_polynomial(q) for q in primes(12)),
+        ....:           sorted(f.dimension() for f in S.newforms())
+        ....:           == sorted(A.dimension() for A in M.new_subspace().decomposition()))
+        15 2 5 1 1 True True
+        30 2 30 1 1 True True
+        35 2 7 3 3 True True
+        14 4 7 4 4 True True
+        21 4 3 4 4 True True
     """
     @staticmethod
-    def __classcall__(cls, F, N, k=2, trivial_central_character=False):
+    def __classcall__(cls, F, N, k=2, trivial_central_character=False, new_at=None):
         r"""
         Normalize the input, so that equal input gives the same object.
 
-        The level is written with generators that depend only on the ideal
+        The level and ``new_at`` are written with generators that depend
+        only on the ideal
         (see :meth:`~hilbert_modular_forms.field.TotallyRealFieldData.normalized_ideal`),
         so that the output does not depend on the generators given first.
+        Without ``new_at``, it is the ideal `(1)`.
 
         TESTS::
 
@@ -1097,12 +1312,16 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             Fractional ideal (7*w - 4)
             sage: S is HilbertCuspForms(F, -7*w + 4)
             True
+            sage: HilbertCuspForms(F, 6, new_at=6) is HilbertCuspForms(F, 6, new_at=-6)
+            True
         """
-        N = TotallyRealFieldData(F).normalized_ideal(N)
+        data = TotallyRealFieldData(F)
+        N = data.normalized_ideal(N)
+        D = data.normalized_ideal(1 if new_at is None else new_at)
         k = weight_tuple(F, k)
-        return super().__classcall__(cls, F, N, k, bool(trivial_central_character))
+        return super().__classcall__(cls, F, N, k, bool(trivial_central_character), D)
 
-    def __init__(self, F, N, k, trivial_central_character):
+    def __init__(self, F, N, k, trivial_central_character, D):
         r"""
         Initialize ``self``.
 
@@ -1118,14 +1337,25 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
         """
         if N.is_zero() or not N.is_integral():
             raise ValueError("the level must be a nonzero integral ideal")
-        if F.degree() % 2:
-            raise NotImplementedError("only fields of even degree are available so far")
+        if D.is_zero() or not D.is_integral():
+            raise ValueError("new_at must be a nonzero integral ideal")
+        factors = D.factor()
+        if any(e > 1 or N.valuation(P) != 1 for P, e in factors):
+            raise ValueError("new_at must be a product of distinct primes that "
+                             "divide the level exactly once")
+        if F.degree() % 2 and D.is_one():
+            raise NotImplementedError("over a field of odd degree, give the "
+                                      "primes new_at which the forms are new")
+        if (len(factors) - F.degree()) % 2:
+            raise NotImplementedError("the number of primes of new_at must have "
+                                      "the parity of the degree of the field")
         if any(t % 2 for t in k):
             raise NotImplementedError("only even weights are available so far")
         self._field = F
         self._level = N
         self._weight = k
         self._trivial_central_character = trivial_central_character
+        self._new_at = D
         self._hecke_matrices = {}
         self._good_prime_list = []
         self._good_prime_bound = 0
@@ -1143,13 +1373,19 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             Hilbert cusp forms of weight 2 and level (3, a + 1) over Number Field in a with defining polynomial x^2 - 10
             sage: HilbertCuspForms(F, 3, trivial_central_character=True)
             Hilbert cusp forms of weight 2 and level (3) with trivial central character over Number Field in a with defining polynomial x^2 - 10
+            sage: HilbertCuspForms(F, 3, new_at=3)
+            Hilbert cusp forms of weight 2 and level (3), new at (3), over Number Field in a with defining polynomial x^2 - 10
         """
         k = self._weight
         weight = k[0] if len(set(k)) == 1 else k
         character = (" with trivial central character"
                      if self._trivial_central_character else "")
+        if self._new_at.is_one():
+            new = " "
+        else:
+            new = f", new at {self._new_at._repr_short()}, "
         return (f"Hilbert cusp forms of weight {weight} and level "
-                f"{self._level._repr_short()}{character} over {self._field}")
+                f"{self._level._repr_short()}{character}{new}over {self._field}")
 
     def ambient(self):
         r"""
@@ -1181,7 +1417,7 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             Definite back end for Quaternionic modular forms of weight 2 and level Fractional ideal (5*w - 3) on Quaternion Algebra (-1, -1) with base ring Number Field in w with defining polynomial x^2 - x - 1, of dimension 2
         """
         return _DefiniteBackEnd(self._field, self._level, self._weight,
-                                self._trivial_central_character)
+                                self._trivial_central_character, self._new_at)
 
     def quaternionic_modular_forms(self):
         r"""
@@ -1387,7 +1623,8 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
 
     def _lower(self, M):
         r"""
-        Return the space of the same weight and kind at the level ``M``.
+        Return the space of the same weight and kind at the level ``M``,
+        which must be a multiple of :meth:`new_at`.
 
         EXAMPLES::
 
@@ -1396,9 +1633,29 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             sage: F.<a> = NumberField(x^2 - 10)
             sage: HilbertCuspForms(F, 3, trivial_central_character=True)._lower(F.ideal(1))
             Hilbert cusp forms of weight 2 and level (1) with trivial central character over Number Field in a with defining polynomial x^2 - 10
+            sage: Q = NumberField(x - 1, 'b')
+            sage: HilbertCuspForms(Q, 22, new_at=11)._lower(Q.ideal(11))
+            Hilbert cusp forms of weight 2 and level (11), new at (11), over Number Field in b with defining polynomial x - 1
         """
         return HilbertCuspFormsAmbient(self._field, M, self._weight,
-                                       self._trivial_central_character)
+                                       self._trivial_central_character, self._new_at)
+
+    def _lower_levels(self):
+        r"""
+        Return the divisors of the level that are multiples of
+        :meth:`new_at`, sorted by norm: the levels of the newforms whose old
+        forms make up ``self``.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: Q = NumberField(x - 1, 'b')
+            sage: HilbertCuspForms(Q, 66, new_at=11)._lower_levels()
+            [Fractional ideal (11), Fractional ideal (22), Fractional ideal (33), Fractional ideal (66)]
+        """
+        D = self._new_at
+        return [M for M in _divisors(self._level) if D.divides(M)]
 
     def _good_primes(self):
         r"""
@@ -1457,10 +1714,19 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             sage: F.<a> = NumberField(x^2 - 10)
             sage: HilbertCuspForms(F, 3)._new_dimension()
             10
+
+        In the forms that are new at some primes, only the levels `\mathfrak
+        M` divisible by these primes count. Over `\QQ` the forms of level 22
+        that are new at 11 are two old forms of level 11::
+
+            sage: Q = NumberField(x - 1, 'b')
+            sage: S = HilbertCuspForms(Q, 22, new_at=11)
+            sage: S.dimension(), S._new_dimension()
+            (2, 0)
         """
         N = self._level
         return sum(_inverse_divisor_count(N / M) * self._lower(M).dimension()
-                   for M in _divisors(N) if _inverse_divisor_count(N / M))
+                   for M in self._lower_levels() if _inverse_divisor_count(N / M))
 
     def _check_prime_of_level(self, p):
         r"""
@@ -1708,7 +1974,7 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             # the old forms of lower levels would lie in V, so there are none
             return (), ()
         lower = [(g, _number_of_divisors(N / M) * g.dimension())
-                 for M in _divisors(N)[:-1] for g in self._lower(M).newforms()]
+                 for M in self._lower_levels()[:-1] for g in self._lower(M).newforms()]
         mixed = [(V, tuple(range(len(lower))))]
         new = []
         old = []
@@ -1794,9 +2060,13 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             is_old = [True for _ in old_pieces]
         else:
             M = N / p
-            target = 2 * self._lower(M).dimension()
-            if N.valuation(p) >= 2:
-                target -= self._lower(M / p).dimension()
+            if self._new_at.divides(M):
+                target = 2 * self._lower(M).dimension()
+                if N.valuation(p) >= 2:
+                    target -= self._lower(M / p).dimension()
+            else:
+                # p divides new_at, so all the forms are new at p
+                target = 0
             is_old = [g.level().divides(M) for _, g in old_pieces]
         old = _span(V, [W for (W, _), o in zip(old_pieces, is_old) if o])
         new = _span(V, [W for (W, _), o in zip(old_pieces, is_old) if not o]
@@ -2000,20 +2270,27 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
 
         TESTS:
 
-        The spaces of the test data over fields of even degree whose new
-        part is known: their dimension, the dimension of the new subspace,
-        the dimensions of the newforms, and the old parts. Where the data
-        does not give the dimension of the whole space, it does not give the
-        old parts either::
+        The spaces of the test data whose new part is known: their
+        dimension, the dimension of the new subspace, the dimensions of the
+        newforms, and the old parts. Where the data does not give the
+        dimension of the whole space, it does not give the old parts either.
+        Over a field of odd degree, the space is that of the forms that are
+        new at the primes of
+        :func:`~hilbert_modular_forms.tests.lmfdb_curves.new_at_primes`,
+        and the levels without such primes are left out::
 
             sage: from hilbert_modular_forms.tests.known_values import DIMENSIONS, FIELDS
+            sage: from hilbert_modular_forms.tests.lmfdb_curves import new_at_primes
             sage: for d in DIMENSIONS:
             ....:     field = FIELDS[d.field]
-            ....:     if (field.degree % 2 or d.weight != 2
-            ....:             or (d.new_dimension, d.newform_dimensions) == (None, None)):
+            ....:     if d.weight != 2 or (d.new_dimension, d.newform_dimensions) == (None, None):
             ....:         continue
             ....:     K = NumberField(QQ['x'](field.polynomial), field.generator)
-            ....:     S = HilbertCuspForms(K, K.ideal([K(g) for g in d.level]))
+            ....:     N = K.ideal([K(g) for g in d.level])
+            ....:     D = new_at_primes(K, N)
+            ....:     if D is None:
+            ....:         continue
+            ....:     S = HilbertCuspForms(K, N, new_at=D)
             ....:     newforms = [f.dimension() for f in S.newforms()]
             ....:     old = sorted((V.newform().dimension(), V.dimension() // V.newform().dimension())
             ....:                  for V in S.decomposition() if not V.is_new())
@@ -2033,6 +2310,7 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             Q(sqrt10) ('1',) 2 [2] [] True
             Q(sqrt10) ('3', 'a + 1') 4 [] [(2, 2)] True
             Q(sqrt10) ('3',) 18 [2, 2, 3, 3] [(2, 4)] True
+            Q(zeta7)+ ('3',) 1 [1] [] True
             Q(sqrt65) ('5', 'w + 2') 18 [2, 2, 6] [(1, 2), (1, 2), (2, 2)] True
         """
         return list(self._decomposition())
@@ -2837,6 +3115,21 @@ class HilbertNewform(SageObject):
             2.2.5.1-41.2-a 11 True
             2.2.5.1-45.1-a 11 True
             2.2.5.1-31.2-a 5 True
+
+        The eigenvalues of Magma's example over the real subfield of
+        `\QQ(\zeta_7)`, which are given for the primes of each norm::
+
+            sage: from hilbert_modular_forms.tests.known_values import FIELDS
+            sage: e, = [e for e in EIGENVALUES if e.field == 'Q(zeta7)+']
+            sage: data = FIELDS[e.field]
+            sage: K = NumberField(QQ['x'](data.polynomial), data.generator)
+            sage: f, = HilbertCuspForms(K, K.ideal([K(g) for g in e.level]), new_at=3).newforms()
+            sage: [(n, [f.hecke_eigenvalue(P) for P in K.primes_of_bounded_norm(n) if P.norm() == n])
+            ....:  for n, _ in e.eigenvalues]
+            [(7, [-5]), (8, [-4]), (13, [1, 1, 1])]
+            sage: all(f.hecke_eigenvalue(P) == QQ(v) for n, v in e.eigenvalues
+            ....:     for P in K.primes_of_bounded_norm(n) if P.norm() == n)
+            True
         """
         P = self._space._field.ideal(p)
         if not P.is_prime():

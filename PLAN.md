@@ -3,8 +3,9 @@
 This plan was approved on 23 December 2026. The research behind it is in
 [RESEARCH.md](RESEARCH.md).
 
-**Status:** Phases 0 to 6 are done. Phase 7 (odd degree, p-new parts) is
-next. Odd weights, left out of Phase 5, are still open.
+**Status:** Phases 0 to 7 are done. Phase 8 (speed) is next; before it,
+Decision 4 must settle whether Cython is allowed. Odd weights, left out of
+Phase 5, are still open.
 
 ## Decisions
 
@@ -151,6 +152,56 @@ Answers of 23 December 2026 to the questions that came with the plan:
   primes agreed. The module `tests/lmfdb_curves.py` repeats this comparison.
   The test data has 22 of these curves, and a doctest checks them, also
   against the global root number computed by PARI (the sign of W_N).
+- **The primes of disc(B), and the option `new_at` (Phase 7).** At a prime p
+  where B ramifies, O_p is the maximal order of a division algebra, so a right
+  ideal I has a single p-neighbour, I𝔓, where 𝔓² = pO. So T_p is a sum of one
+  term (a permutation matrix in weight 2), T_p² = N(p)^{w−2} S_p and T_{p^e} =
+  T_p^e. On the cusp forms its eigenvalue is a(p) of the newform of level DN.
+  Since a(p) = −N(p)^{(w−2)/2} w_p when p ‖ N, the Atkin–Lehner operator at p
+  is W_p = −T_p/N(p)^{(w−2)/2}; this holds on all the D-new forms, also with a
+  nontrivial central character. `HilbertCuspForms(F, N, k, new_at=D)` gives
+  S_k(N)^{D-new}, for D a product of distinct primes p ‖ N whose number has
+  the parity of [F:Q], from B ramified at D and the level N/D. Its old forms
+  come only from the levels M with D | M | N, and the new dimension formula
+  runs over these levels. Checks: over Q (degree 1), all 268 spaces with N ≤
+  100 in weights 2 and 4, for every odd set D of primes p ‖ N, agree with
+  Sage's modular symbols (dimensions, T_q, U_q, W_q, the dimensions of the
+  newforms and of the p-new parts). In even degree, the spaces new at two or
+  more primes agree with the new parts of the whole spaces, computed without
+  ramified primes: 141 spaces over Q(√5) in weights 2, 4 and (2, 4) with
+  levels of norm up to 250, 38 over Q(√10) (weight 2 up to norm 60, weight 4
+  up to norm 20), 27 over Q(√65) (weight 2 up to norm 40) and 29 over Q(√2)
+  (weight 2 up to norm 100, weight 4 up to norm 50). They have the same
+  characteristic polynomials of T_q, U_q and W_q, also over Q(√10) and
+  Q(√65), where some forms have a nontrivial central character.
+- **Comparison with the LMFDB over cubic fields (Phase 7).** Elliptic curves
+  over totally real cubic fields are modular (Derickx–Najman–Siksek, 2020). A
+  newform of level N is new at every prime of N, so the newform of a curve
+  lies in the space new at an odd number of the primes p ‖ N; the comparison
+  uses as many of them as possible, since each makes the space smaller. The
+  curves whose conductor has no such prime are skipped. The LMFDB polynomials
+  of the nine totally real cubic fields of discriminant less than 400 were
+  found with PARI's `polredabs`, one field for each discriminant. With
+  conductors of norm up to 300 over 3.3.49.1, 3.3.81.1, 3.3.148.1, 3.3.169.1
+  and 3.3.229.1, and up to 100 over 3.3.257.1, 3.3.316.1, 3.3.321.1 and
+  3.3.361.1, 1212 isogeny classes at 534 levels were compared (140 more, at
+  57 levels, were skipped). At each level there were as many rational
+  newforms as classes, each class agreed with exactly one newform, and
+  different classes with different newforms, except at 3.3.81.1-216.1
+  below; all 2263 values a(P) and 2263 signs at the bad primes agreed. (The
+  first five fields ran with an earlier version of the comparison; a
+  separate check showed that the classes at each of their levels have
+  different a(P) at the primes of norm at most 50.)
+  At the level 216.1 = (6) over 3.3.81.1, the data files list the same
+  isogeny class twice (as a and b: the curves a2 = b2 and a3 = b3 have the
+  same coefficients, and a1 and b1 have the same a(P)), while the package
+  finds two rational newforms. The second is the quadratic twist of a1 by
+  −w² + w, which has conductor (6), split multiplicative reduction at (2), and
+  the a(P) of this newform at all good primes of norm up to 400; so the files
+  miss this curve. Since then the comparison also checks that different
+  classes agree with different newforms, and it uses more primes when two
+  newforms agree at the first ones. Run again in this way, 3.3.81.1 gives
+  only one problem: the newform of 216.1-a1 also agrees with 216.1-b1.
 
 ## What the research found
 
@@ -398,11 +449,14 @@ weight 2 it is the same as Sage's `BrandtModule`.
 
 ### Layer 5: what the user sees
 
-**`HilbertCuspForms(F, N, k=2, trivial_central_character=False)`** is a
-function, like Magma's `HilbertCuspForms` and Sage's `CuspForms`. The weight
-k is either an integer (parallel weight) or a list (k_1, …, k_n) in the
-order of `F.real_embeddings()`. Every k_i must be ≥ 2, and all must have the
-same parity. The function chooses the method from the degree of F.
+**`HilbertCuspForms(F, N, k=2, trivial_central_character=False,
+new_at=None)`** is a function, like Magma's `HilbertCuspForms` and Sage's
+`CuspForms`. The weight k is either an integer (parallel weight) or a list
+(k_1, …, k_n) in the order of `F.real_embeddings()`. Every k_i must be ≥ 2,
+and all must have the same parity. With `new_at=D`, a product of distinct
+primes p ‖ N whose number has the parity of [F:Q], it gives the forms that
+are new at the primes of D, from the definite algebra ramified at D
+(*Phase 7*). Over a field of odd degree this option is needed until Phase 9.
 
 **`HilbertCuspFormsAmbient`** represents S_k(N): the Hilbert cusp forms of
 weight k for Γ_0(N) with trivial nebentypus, and all central characters
@@ -416,6 +470,7 @@ unless `trivial_central_character=True`.
   the σ_0(N/M) copies of a newform of a lower level M. (*Done in Phase 4.*)
 - `newforms()` (*done in Phase 4*), and `atkin_lehner_operator(q)` (*done in
   Phase 6*)
+- `new_at()`: the ideal D of the option `new_at` (*Phase 7*)
 
 It talks to the engine only through a small "back end" interface: the back
 end gives `dimension()` and `hecke_matrix(n)` in a fixed basis. The definite
@@ -565,10 +620,17 @@ commit message, and the user makes the commit.
     (q² | N), in weights 2 and 4. Outside the doctests, all 991 bad-prime
     values and signs of 532 isogeny classes of curves agree (see "Findings
     during the work").
-- **Phase 7, odd degree (p-new parts):** B ramified at a prime p ‖ N. *Tests:*
-  - Q(ζ_7)^+ at level 3: new dimension 1, with eigenvalues −5, −4, 1, 1, 1 at
-    the primes of norm 7, 8, 13, 13, 13
-  - a field of degree 1, checked against `BrandtModule(11)`
+- **Phase 7, odd degree (p-new parts):** B ramified at a prime p ‖ N. *Done*,
+  as the option `new_at` of `HilbertCuspForms` (see "Findings during the
+  work").
+  - *Tests:* Q(ζ_7)^+ at level 3: new dimension 1, with eigenvalues −5, −4,
+    1, 1, 1 at the primes of norm 7, 8, 13, 13, 13 (Magma's handbook); over a
+    field of degree 1, the Brandt matrices of B ramified at 37 and the curves
+    11a, 30a, 37a and 37b, and spaces of weights 2 and 4 against Sage's
+    modular symbols; even degree: Q(√5) and Q(√10) against the new parts of
+    the whole spaces, also with nontrivial central characters; LMFDB curves
+    over cubic fields (3.3.49.1-27.1-a2, sample lines of the data files, and
+    the level 216.1 over 3.3.81.1).
 - **Phase 8, speed:** faster code for the P^1 orbits and the Hecke loops
   (Cython only if the user agrees; see Decision 4), the elements of a given
   norm at large primes (see "Findings during the work"), and saving the
@@ -600,10 +662,12 @@ The code will also check itself in a debug mode:
   U_p in this method. Phase 6 worked it out: W_q sends a pair of lattices
   (L, L') to (L' + QL, L' ∩ QL), and U_q leaves out one neighbour of each
   point (see "Findings during the work"). The results agree with the LMFDB.
-  The operators at the primes that divide disc(B), needed in Phase 7, are
-  still open.
+  At the primes that divide disc(B), Phase 7 uses the single neighbour of
+  each class.
 - **Odd degree:** until Phase 9, levels with no prime p ‖ N are out of reach,
-  for example N = (1) over a cubic field. A 2025 paper by Hein, Tornaria and
+  for example N = (1) over a cubic field, and so are the forms that are old
+  at all the primes p ‖ N. In even degree, `new_at` needs an even number of
+  primes; `new_subspace(p)` of the whole space covers the other cases. A 2025 paper by Hein, Tornaria and
   Voight (arXiv:2506.21981) seems to extend the definite method to more levels;
   it has not been read yet.
 - **Speed:** the short-vector searches run on lattices of rank 4n, so they get

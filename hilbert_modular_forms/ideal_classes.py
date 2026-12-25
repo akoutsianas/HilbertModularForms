@@ -625,16 +625,22 @@ class RightIdealClasses(SageObject):
         This is all the definite method needs for the Hecke operator `T_P`,
         at every level coprime to `P`. It is computed once for each prime.
 
+        The `P`-neighbours of `I_i` are the right ideals `J \subset I_i`
+        with `\mathrm{nrd}(J) = P\,\mathrm{nrd}(I_i)`. When `B` is split at
+        `P` there are `N(P) + 1` of them. When `B` ramifies at `P`, there is
+        only one: `I_i \mathfrak P`, where `\mathfrak P` is the two-sided
+        ideal of `\mathcal O` of reduced norm `P`, because `\mathcal O_P` is
+        the maximal order of a division algebra.
+
         INPUT:
 
-        - ``P`` -- a prime ideal of `\ZZ_F` coprime to the discriminant of
-          the order
+        - ``P`` -- a prime ideal of `\ZZ_F` that does not divide the level
+          of the order (for an Eichler order)
 
         OUTPUT:
 
-        A tuple whose entry `i` is a tuple of `N(P) + 1` pairs
-        `(j, \alpha)`, one for each `P`-neighbour `J` of `I_i`, with
-        `J = \alpha I_j`.
+        A tuple whose entry `i` is a tuple of pairs `(j, \alpha)`, one for
+        each `P`-neighbour `J` of `I_i`, with `J = \alpha I_j`.
 
         ALGORITHM:
 
@@ -676,21 +682,38 @@ class RightIdealClasses(SageObject):
             ....:     for i in range(4))
             True
 
+        Over `\QQ`, as a field of degree 1, with `B` ramified at 37, each of
+        the three classes has a single neighbour at 37::
+
+            sage: Q = NumberField(x - 1, 'b')
+            sage: B = QuaternionAlgebra(Q, *QuaternionAlgebra(37).invariants())
+            sage: C37 = maximal_order(B).right_ideal_classes()
+            sage: [len(pairs) for pairs in C37.hecke_data(37)]
+            [1, 1, 1]
+
         TESTS::
 
             sage: C.hecke_data(F.ideal(3))
             Traceback (most recent call last):
             ...
             ValueError: Fractional ideal (3) is not a prime ideal
+            sage: O = maximal_order(QuaternionAlgebra(F, -1, -1))
+            sage: O.eichler_order(F.ideal(3, a + 1)).right_ideal_classes().hecke_data(F.ideal(3, a + 1))
+            Traceback (most recent call last):
+            ...
+            ValueError: the prime must not divide the level of the order
         """
         K = self._field_data
         F = K.field()
         P = F.ideal(P)
         if not P.is_prime():
             raise ValueError(f"{P} is not a prime ideal")
-        if not P.is_coprime(self._order.discriminant()):
-            raise ValueError("the prime must be coprime to the discriminant "
-                             "of the order")
+        if not P.is_coprime(self._order.eichler_level()):
+            raise ValueError("the prime must not divide the level of the order")
+        if P.is_coprime(self._order.algebra().discriminant()):
+            expected = P.norm() + 1
+        else:
+            expected = 1
         data = self.__dict__.setdefault('_hecke_data', {})
         if P in data:
             return data[P]
@@ -703,9 +726,9 @@ class RightIdealClasses(SageObject):
                 if nu is not None:
                     L = I * inverses[j]
                     pairs.extend((j, alpha) for alpha in self._neighbour_elements(L, nu, j))
-            if len(pairs) != P.norm() + 1:
+            if len(pairs) != expected:
                 raise RuntimeError(f"found {len(pairs)} neighbours instead of "
-                                   f"{P.norm() + 1}")
+                                   f"{expected}")
             result.append(tuple(pairs))
         data[P] = tuple(result)
         return data[P]
@@ -814,15 +837,16 @@ class RightIdealClasses(SageObject):
         Return the Brandt matrix of the prime ``P``: its entry `(i, j)` is
         the number of `P`-neighbours of `I_i` in the class of `I_j`.
 
-        Each row adds up to `N(P) + 1`. On the functions on the classes,
-        written as row vectors of values, the Hecke operator `T_P` acts by
-        the transpose of this matrix. Sage's ``BrandtModule`` uses this
-        matrix itself, for the action on formal sums of classes.
+        Each row adds up to `N(P) + 1`, or to 1 when `B` ramifies at `P`.
+        On the functions on the classes, written as row vectors of values,
+        the Hecke operator `T_P` acts by the transpose of this matrix. Sage's
+        ``BrandtModule`` uses this matrix itself, for the action on formal
+        sums of classes.
 
         INPUT:
 
-        - ``P`` -- a prime ideal of `\ZZ_F` coprime to the discriminant of
-          the order
+        - ``P`` -- a prime ideal of `\ZZ_F` that does not divide the level
+          of the order (for an Eichler order)
 
         EXAMPLES:
 
@@ -865,6 +889,18 @@ class RightIdealClasses(SageObject):
             23 1 3 True
             2 7 5 True
             5 13 3 True
+
+        With `B` ramified at 37, the matrix at 37 swaps two classes and fixes
+        the third. Its eigenvalues are 1 for the constant function, and `-1`
+        and 1 for the elliptic curves ``37a`` and ``37b``, whose coefficients
+        `a_{37}` are `-1` and 1::
+
+            sage: B = QuaternionAlgebra(Q, *QuaternionAlgebra(37).invariants())
+            sage: C = maximal_order(B).right_ideal_classes()
+            sage: C.brandt_matrix(37).charpoly().factor()
+            (x + 1) * (x - 1)^2
+            sage: [EllipticCurve(label).ap(37) for label in ['37a', '37b']]
+            [-1, 1]
         """
         h = self.cardinality()
         T = matrix(ZZ, h, h)

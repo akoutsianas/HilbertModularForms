@@ -18,12 +18,14 @@ arithmetic of totally real fields (phase 1), quaternion orders and ideals
 over them (phase 2), Hilbert cusp forms of parallel weight 2 over fields of
 even degree, with their Hecke operators (phase 3), their old and new
 subspaces, decomposition and newforms (phase 4), the same in every weight
-whose entries are all even, parallel or not (phase 5), and the operators
+whose entries are all even, parallel or not (phase 5), the operators
 `U_\mathfrak q` and `W_\mathfrak q` at the primes `\mathfrak q` that divide
-the level (phase 6):
+the level (phase 6), and the forms that are new at some primes that divide
+the level exactly once, which is what the definite method gives over fields
+of odd degree (phase 7):
 
 - :func:`~hilbert_modular_forms.hilbert_cusp_forms.HilbertCuspForms`: the
-  space `S_k(\mathfrak N)`, with
+  space `S_k(\mathfrak N)`, or its forms that are new at given primes, with
   :class:`~hilbert_modular_forms.hilbert_cusp_forms.HilbertHeckeOperator`;
 - :class:`~hilbert_modular_forms.hilbert_cusp_forms.HilbertCuspFormsSubspace`:
   the subspaces that the Hecke operators preserve, such as the new and old

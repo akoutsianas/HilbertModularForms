@@ -1,11 +1,12 @@
 r"""
 Comparison with the elliptic curves of the LMFDB
 
-Elliptic curves over real quadratic fields are modular ([FLS2015]_). So an
-elliptic curve `E` over a real quadratic field `F`, with conductor
-`\mathfrak N`, has the Hecke eigenvalues of a newform `f` of parallel weight
-2 and level `\mathfrak N`, with rational eigenvalues and trivial central
-character; isogenous curves give the same newform. At a prime `P` of good
+Elliptic curves over real quadratic fields ([FLS2015]_) and over totally real
+cubic fields ([DNS2020]_) are modular. So an elliptic curve `E` over such a
+field `F`, with conductor `\mathfrak N`, has the Hecke eigenvalues of a
+newform `f` of parallel weight 2 and level `\mathfrak N`, with rational
+eigenvalues and trivial central character; isogenous curves give the same
+newform. At a prime `P` of good
 reduction, `a(P) = N(P) + 1 - \#\tilde E(\ZZ_F/P)`, where `\tilde E` is the
 reduction of a model of `E` that is minimal at `P`. At a prime `P` of bad
 reduction, `a(P)` (the eigenvalue of `U_P`) is 1, `-1` or 0 when the
@@ -14,13 +15,22 @@ the Atkin--Lehner sign of `f` at `P` is the local root number of `E` at `P`.
 
 The LMFDB makes its tables of elliptic curves over number fields from the data
 files of the repository ``JohnCremona/ecnf-data`` on GitHub; the files for
-real quadratic fields are in its folder ``RQF``. For the field with LMFDB
-label ``2.2.5.1``, which is `\QQ(\sqrt 5)`, the file ``curves.2.2.5.1`` gives
+real quadratic fields are in its folder ``RQF``, and those for totally real
+cubic fields in its folder ``cubics``. For the field with LMFDB label ``2.2.5.1``, which is `\QQ(\sqrt 5)`, the file ``curves.2.2.5.1`` gives
 the conductor and a Weierstrass model of each curve, and the file
 ``local_data.2.2.5.1`` gives its reduction type and its local root number at
 each bad prime. The function :func:`compare_with_curves` reads the two files
 of a field and compares each isogeny class of curves with the newforms of the
 package.
+
+Over a cubic field the package computes only the forms that are new at some
+primes (the option ``new_at`` of
+:func:`~hilbert_modular_forms.hilbert_cusp_forms.HilbertCuspForms`). A newform
+of level `\mathfrak N` is new at every prime that divides `\mathfrak N`. So
+when some primes `P` divide `\mathfrak N` exactly once, the newforms of level
+`\mathfrak N` are found among the forms that are new at an odd number of them
+(see :func:`new_at_primes`). The curves whose conductor has no such prime, so
+that their reduction is additive at every bad prime, are skipped.
 
 To compare all the curves over `\QQ(\sqrt 2)` whose conductor has norm at most
 100, download the files ``curves.2.2.8.1`` and ``local_data.2.2.8.1`` and run,
@@ -40,6 +50,17 @@ central character as isogeny classes, each class agreed with exactly one of
 them at the primes of norm at most 50, and the 991 values of `a(P)` and the
 991 signs at the bad primes all agreed.
 
+Over the nine totally real cubic fields of discriminant less than 400, whose
+polynomials are in ``LMFDB_POLYNOMIALS``, this was done on the same day with
+all the curves up to the norm 300 of the conductor over the fields 3.3.49.1,
+3.3.81.1, 3.3.148.1, 3.3.169.1 and 3.3.229.1, and up to the norm 100 over
+3.3.257.1, 3.3.316.1, 3.3.321.1 and 3.3.361.1. There were 1212 isogeny
+classes at 534 levels, and 140 more at 57 levels were skipped. At each level
+there were as many rational newforms as isogeny classes, each class agreed
+with exactly one of them, and the 2263 values of `a(P)` and the 2263 signs at
+the bad primes all agreed. The only problem was at the level 216.1 over
+3.3.81.1, where two classes agree with the same newform (see below).
+
 EXAMPLES:
 
 Some lines of the files over `\QQ(\sqrt 5)`, at the levels of norm 31, 36 and
@@ -52,21 +73,53 @@ Some lines of the files over `\QQ(\sqrt 5)`, at the levels of norm 31, 36 and
     {'bad_primes': 6,
      'classes': 4,
      'classes_ok': 4,
+     'classes_skipped': 0,
      'levels': 4,
      'levels_ok': 4,
+     'levels_skipped': 0,
      'signs_ok': 6,
      'values_ok': 6}
     sage: problems
     []
 
+The comparison also finds problems in the data. Over the field 3.3.81.1, the
+real subfield of `\QQ(\zeta_9)`, the files of 25 December 2026 list the same
+isogeny class twice at the level 216.1, the ideal `(6)`: the classes ``a`` and
+``b`` have the same curves ``a2 = b2`` and ``a3 = b3``, and ``a1`` and ``b1``
+have the same `a(P)` at the good primes. The package finds two rational
+newforms at this level. The first is the newform of ``a1``. The second is
+the newform of the quadratic twist of ``a1`` by `-w^2 + w`, which also has
+conductor `(6)` and is not in the files. The two curves differ at `(2)`,
+where ``a1`` has nonsplit and the twist split multiplicative reduction::
+
+    sage: from hilbert_modular_forms import HilbertCuspForms
+    sage: from hilbert_modular_forms.tests.lmfdb_curves import lmfdb_field
+    sage: F = lmfdb_field('3.3.81.1'); w = F.gen()
+    sage: E = EllipticCurve(F, [w, 3 - w^2, w^2 - 2, -23 + 175*w - 87*w^2, -360 - 1519*w + 910*w^2])
+    sage: Et = E.quadratic_twist(-w^2 + w)
+    sage: Et.conductor() == E.conductor() == F.ideal(6)
+    True
+    sage: f1, f2 = HilbertCuspForms(F, 6, trivial_central_character=True, new_at=2).newforms()
+    sage: good = [P for P in F.primes_of_bounded_norm(60) if P.is_coprime(6)]
+    sage: [[all(f.hecke_eigenvalue(P) == C.reduction(P).trace_of_frobenius() for P in good)
+    ....:   for f in [f1, f2]] for C in [E, Et]]
+    [[True, False], [False, True]]
+    sage: [C.local_data(2).bad_reduction_type() for C in [E, Et]], [f.hecke_eigenvalue(2) for f in [f1, f2]]
+    ([-1, 1], [-1, 1])
+
 REFERENCES:
 
+- [DNS2020] M. Derickx, F. Najman and S. Siksek, *Elliptic curves over
+  totally real cubic fields are modular*, Algebra Number Theory 14 (2020),
+  1791--1800.
 - [FLS2015] N. Freitas, B. V. Le Hung and S. Siksek, *Elliptic curves over
   real quadratic fields are modular*, Invent. Math. 201 (2015), 159--206.
 """
 
 import time
 
+from sage.libs.pari import pari
+from sage.misc.misc_c import prod
 from sage.misc.parser import Parser
 from sage.misc.temporary_file import tmp_dir
 from sage.rings.integer_ring import ZZ
@@ -124,6 +177,116 @@ def lmfdb_quadratic_field(label):
     if F.discriminant() != D:
         raise ValueError(f"{label} is not the label of a real quadratic field")
     return F
+
+
+#: The defining polynomials of the totally real cubic fields of the LMFDB of
+#: discriminant less than 400, one field for each discriminant. As in the
+#: LMFDB, each is the polynomial that PARI's ``polredabs`` gives, and the
+#: data files write the elements of the field with a root ``w`` of it.
+LMFDB_POLYNOMIALS = {
+    '3.3.49.1': 'x^3 - x^2 - 2*x + 1',
+    '3.3.81.1': 'x^3 - 3*x - 1',
+    '3.3.148.1': 'x^3 - x^2 - 3*x + 1',
+    '3.3.169.1': 'x^3 - x^2 - 4*x - 1',
+    '3.3.229.1': 'x^3 - 4*x - 1',
+    '3.3.257.1': 'x^3 - x^2 - 4*x + 3',
+    '3.3.316.1': 'x^3 - x^2 - 4*x + 2',
+    '3.3.321.1': 'x^3 - x^2 - 4*x + 1',
+    '3.3.361.1': 'x^3 - x^2 - 6*x + 7',
+}
+
+
+def lmfdb_field(label):
+    r"""
+    Return the field with the given LMFDB label: a real quadratic field (see
+    :func:`lmfdb_quadratic_field`) or a field of :data:`LMFDB_POLYNOMIALS`.
+
+    Its generator is called ``w``, as in the data files of the LMFDB.
+
+    INPUT:
+
+    - ``label`` -- a string ``'n.n.D.1'``, where `n` is the degree and `D`
+      the discriminant of the field
+
+    EXAMPLES:
+
+    The real subfield of `\QQ(\zeta_7)`::
+
+        sage: from hilbert_modular_forms.tests.lmfdb_curves import lmfdb_field
+        sage: lmfdb_field('3.3.49.1')
+        Number Field in w with defining polynomial x^3 - x^2 - 2*x + 1
+        sage: lmfdb_field('2.2.8.1')
+        Number Field in w with defining polynomial x^2 - 2
+
+    The fields of :data:`LMFDB_POLYNOMIALS` are totally real, have the
+    discriminant of their label, and their polynomial is reduced by
+    ``polredabs``::
+
+        sage: from hilbert_modular_forms.tests.lmfdb_curves import LMFDB_POLYNOMIALS
+        sage: all(F.signature() == (3, 0) and F.discriminant() == int(label.split('.')[2])
+        ....:     and pari(F.polynomial()).polredabs() == F.polynomial()
+        ....:     for label in LMFDB_POLYNOMIALS for F in [lmfdb_field(label)])
+        True
+
+    TESTS::
+
+        sage: lmfdb_field('3.3.404.1')
+        Traceback (most recent call last):
+        ...
+        ValueError: the polynomial of the field 3.3.404.1 is not known here
+    """
+    if label.startswith('2.2.'):
+        return lmfdb_quadratic_field(label)
+    if label not in LMFDB_POLYNOMIALS:
+        raise ValueError(f"the polynomial of the field {label} is not known here")
+    degree, real, discriminant, _ = label.split('.')
+    F = NumberField(PolynomialRing(QQ, 'x')(LMFDB_POLYNOMIALS[label]), 'w')
+    if (F.signature() != (int(real), 0) or F.degree() != int(degree)
+            or F.discriminant() != int(discriminant)):
+        raise ValueError(f"the polynomial of the field {label} does not fit "
+                         f"its label")
+    return F
+
+
+def new_at_primes(F, N):
+    r"""
+    Return the ideal ``new_at`` with which :func:`compare_with_curves`
+    computes the newforms of level ``N``.
+
+    Over a field of even degree it is `(1)`: all the forms of level ``N``
+    are computed. Over a field of odd degree it is the product of an odd
+    number of the primes that divide ``N`` exactly once: all of them if
+    their number is odd, and otherwise all but the one of largest norm. Each
+    of these primes makes the space smaller. If no prime divides ``N``
+    exactly once, the output is ``None``.
+
+    EXAMPLES:
+
+    Over the real subfield of `\QQ(\zeta_7)`, the level `(2)P_7`, where `P_7`
+    is the prime above 7, of norm 7. The level `P_7^2` gives ``None``::
+
+        sage: from hilbert_modular_forms.tests.lmfdb_curves import lmfdb_field, new_at_primes
+        sage: F = lmfdb_field('3.3.49.1')
+        sage: P7, = F.primes_above(7)
+        sage: new_at_primes(F, 2 * P7) == P7, new_at_primes(F, 6 * P7) == 6 * P7
+        (True, True)
+        sage: new_at_primes(F, P7^2) is None
+        True
+
+    Over `\QQ(\sqrt 5)`, a field of even degree::
+
+        sage: K = lmfdb_field('2.2.5.1')
+        sage: new_at_primes(K, K.ideal(6))
+        Fractional ideal (1)
+    """
+    if F.degree() % 2 == 0:
+        return F.ideal(1)
+    exact = sorted((P for P, e in N.factor() if e == 1), key=lambda P: P.norm())
+    if not exact:
+        return None
+    if len(exact) % 2 == 0:
+        exact = exact[:-1]
+    return prod(exact, F.ideal(1))
 
 
 def _no_float(text):
@@ -218,13 +381,14 @@ def read_curves(curves_file, local_data_file, max_norm=None):
 
     - ``curves_file``, ``local_data_file`` -- the paths of the files
       ``curves.<field label>`` and ``local_data.<field label>`` of the
-      repository ``JohnCremona/ecnf-data`` for a real quadratic field
+      repository ``JohnCremona/ecnf-data``, for a field that
+      :func:`lmfdb_field` knows
 
     - ``max_norm`` -- (default: ``None``) if given, only the curves whose
       conductor has norm at most ``max_norm`` are read
 
     OUTPUT: a pair ``(F, classes)``. ``F`` is the field, as given by
-    :func:`lmfdb_quadratic_field`. ``classes`` has an entry for each isogeny
+    :func:`lmfdb_field`. ``classes`` has an entry for each isogeny
     class, in the order of the file. The entry is a dictionary with the label
     of the first curve of the class, the label of the conductor, the
     conductor, the Weierstrass coefficients `a_1, a_2, a_3, a_4, a_6` and the
@@ -289,7 +453,7 @@ def read_curves(curves_file, local_data_file, max_norm=None):
                 raise ValueError(f"cannot read the line {line.strip()}")
             if F is None:
                 field_label = parts[0]
-                F = lmfdb_quadratic_field(field_label)
+                F = lmfdb_field(field_label)
             elif parts[0] != field_label:
                 raise ValueError(f"{curves_file} has curves over several fields")
             level_label, iso, number, conductor, norm, ainvs = parts[1:7]
@@ -348,13 +512,18 @@ def compare_with_curves(curves_file, local_data_file, max_norm=None,
     newforms of the package.
 
     For each level `\mathfrak N`, this computes the newforms of
-    ``HilbertCuspForms(F, N, trivial_central_character=True)`` with rational
-    eigenvalues. Then it checks that
+    ``HilbertCuspForms(F, N, trivial_central_character=True, new_at=D)``
+    with rational eigenvalues, where ``D`` is given by
+    :func:`new_at_primes`; the levels where it is ``None`` are skipped. Then
+    it checks that
 
     - there are as many of these newforms as isogeny classes of curves with
       conductor `\mathfrak N`;
     - each class agrees with exactly one of these newforms at the primes of
-      norm at most ``prime_bound`` that do not divide `\mathfrak N`;
+      norm at most ``prime_bound`` that do not divide `\mathfrak N`. If two
+      newforms agree with it there, the bound is doubled, up to three
+      times;
+    - different classes agree with different newforms;
     - at each bad prime `P`, the eigenvalue of `U_P` on this newform and its
       Atkin--Lehner sign are `a(P)` and the local root number of the curve.
 
@@ -366,7 +535,8 @@ def compare_with_curves(curves_file, local_data_file, max_norm=None,
 
     - ``curves_file``, ``local_data_file`` -- the paths of the files
       ``curves.<field label>`` and ``local_data.<field label>`` of the
-      repository ``JohnCremona/ecnf-data`` for a real quadratic field
+      repository ``JohnCremona/ecnf-data``, for a field that
+      :func:`lmfdb_field` knows
 
     - ``max_norm`` -- (default: ``None``) if given, only the curves whose
       conductor has norm at most ``max_norm`` are compared
@@ -380,10 +550,13 @@ def compare_with_curves(curves_file, local_data_file, max_norm=None,
     OUTPUT: a pair ``(counts, problems)``. ``problems`` is a list of strings,
     one for each failed check. ``counts`` is a dictionary with the numbers of
 
-    - ``levels``: the levels;
-    - ``classes``: the isogeny classes;
+    - ``levels``: the levels that are not skipped;
+    - ``classes``: the isogeny classes at these levels;
+    - ``levels_skipped``, ``classes_skipped``: the levels that are skipped,
+      and their isogeny classes;
     - ``levels_ok``: the levels with as many rational newforms as classes;
-    - ``classes_ok``: the classes that agree with exactly one newform;
+    - ``classes_ok``: the classes that agree with exactly one newform, and
+      not with the newform of another class;
     - ``bad_primes``: the bad primes of these classes, counted once for each
       class;
     - ``values_ok``: those where the eigenvalue of `U_P` is `a(P)`;
@@ -402,10 +575,36 @@ def compare_with_curves(curves_file, local_data_file, max_norm=None,
         {'bad_primes': 0,
          'classes': 2,
          'classes_ok': 2,
+         'classes_skipped': 0,
          'levels': 1,
          'levels_ok': 1,
+         'levels_skipped': 0,
          'signs_ok': 0,
          'values_ok': 0}
+
+    Over the real subfield of `\QQ(\zeta_7)`, the curves of the LMFDB at the
+    levels of norm 27, 49, 56 and 64. The conductors of norm 49 and 64 are
+    the squares of primes, so these levels are skipped. At the level of norm
+    56, the forms that are new at the prime of norm 7 are used, and the
+    curve has nonsplit multiplicative reduction at the prime of norm 8::
+
+        sage: counts, problems = compare_with_curves(*_sample_files('3.3.49.1'), verbose=True)
+        27.1: 1 isogeny class, ... s
+        49.1: skipped, no prime divides the conductor exactly once
+        56.1: 1 isogeny class, ... s
+        64.1: skipped, no prime divides the conductor exactly once
+        sage: counts
+        {'bad_primes': 3,
+         'classes': 2,
+         'classes_ok': 2,
+         'classes_skipped': 2,
+         'levels': 2,
+         'levels_ok': 2,
+         'levels_skipped': 2,
+         'signs_ok': 3,
+         'values_ok': 3}
+        sage: problems
+        []
 
     A problem is found when the curve does not agree with the newform. Here
     the reduction type and the root number at `(5w - 2)` are changed::
@@ -419,18 +618,41 @@ def compare_with_curves(curves_file, local_data_file, max_norm=None,
         sage: problems
         ['2.2.5.1-31.1-a1: a(P) = -1 at (5*w - 2), but the curve gives 1',
          '2.2.5.1-31.1-a1: the sign at (5*w - 2) is 1, but the root number is -1']
+
+    The same curve, given as two isogeny classes, agrees with the same
+    newform::
+
+        sage: with open(folder + 'curves', 'w') as f:
+        ....:     _ = f.write('2.2.5.1 31.1 a 1 (5*w-2) 31 1,0;1,1;0,1;0,1;0,0\n'
+        ....:                 '2.2.5.1 31.1 b 1 (5*w-2) 31 1,0;1,1;0,1;0,1;0,0\n')
+        sage: with open(folder + 'local_data', 'w') as f:
+        ....:     _ = f.write('2.2.5.1 31.1 a 1 (5*w-2):31:1:1:1:-1:1:5:1 [] (5*w-2)\n'
+        ....:                 '2.2.5.1 31.1 b 1 (5*w-2):31:1:1:1:-1:1:5:1 [] (5*w-2)\n')
+        sage: counts, problems = compare_with_curves(folder + 'curves', folder + 'local_data')
+        sage: problems
+        ['level 31.1: 1 rational newforms, but 2 isogeny classes',
+         '2.2.5.1-31.1-b1: the newform of 2.2.5.1-31.1-a1 agrees with it']
     """
     F, classes = read_curves(curves_file, local_data_file, max_norm)
     levels = {}
     for entry in classes:
         levels.setdefault(entry['level_label'], []).append(entry)
     counts = dict(levels=0, classes=0, levels_ok=0, classes_ok=0,
-                  bad_primes=0, values_ok=0, signs_ok=0)
+                  bad_primes=0, values_ok=0, signs_ok=0, levels_skipped=0,
+                  classes_skipped=0)
     problems = []
     start = time.time()
     for level_label, entries in levels.items():
         N = entries[0]['conductor']
-        S = HilbertCuspForms(F, N, trivial_central_character=True)
+        D = new_at_primes(F, N)
+        if D is None:
+            counts['levels_skipped'] += 1
+            counts['classes_skipped'] += len(entries)
+            if verbose:
+                print(f"{level_label}: skipped, no prime divides the "
+                      f"conductor exactly once", flush=True)
+            continue
+        S = HilbertCuspForms(F, N, trivial_central_character=True, new_at=D)
         newforms = [f for f in S.newforms() if f.dimension() == 1]
         counts['levels'] += 1
         counts['classes'] += len(entries)
@@ -439,18 +661,32 @@ def compare_with_curves(curves_file, local_data_file, max_norm=None,
         else:
             problems.append(f"level {level_label}: {len(newforms)} rational "
                             f"newforms, but {len(entries)} isogeny classes")
-        good = [P for P in F.primes_of_bounded_norm(prime_bound)
+        good = [P for P in F.primes_of_bounded_norm(8 * prime_bound)
                 if N.valuation(P) == 0]
+        matched = {}
         for entry in entries:
             E = EllipticCurve(F, entry['ainvs'])
-            traces = [(P, E.reduction(P).trace_of_frobenius()) for P in good]
-            found = [f for f in newforms
-                     if all(f.hecke_eigenvalue(P) == a for P, a in traces)]
+            found = newforms
+            bound = prime_bound
+            while True:
+                traces = [(P, E.reduction(P).trace_of_frobenius())
+                          for P in good if P.norm() <= bound]
+                found = [f for f in found
+                         if all(f.hecke_eigenvalue(P) == a for P, a in traces)]
+                if len(found) < 2 or bound == 8 * prime_bound:
+                    break
+                bound *= 2
             if len(found) != 1:
                 problems.append(f"{entry['label']}: {len(found)} newforms "
                                 f"agree with the curve")
                 continue
             f = found[0]
+            index = newforms.index(f)
+            if index in matched:
+                problems.append(f"{entry['label']}: the newform of "
+                                f"{matched[index]} agrees with it")
+                continue
+            matched[index] = entry['label']
             counts['classes_ok'] += 1
             for P, a, sign in entry['bad_primes']:
                 counts['bad_primes'] += 1
@@ -495,6 +731,15 @@ _SAMPLES = {
          "2.2.65.1 1.1 b 1 (1) 1 1,0;-1,1;1,1;-565,-162;-10428,-2952"],
         ["2.2.65.1 1.1 a 1 (2,w):2:0:0:0:None:1:1:1 [(2,w)] (1)",
          "2.2.65.1 1.1 b 1  [] (1)"]),
+    '3.3.49.1': (
+        ["3.3.49.1 27.1 a 1 (3) 27 0,0,0;0,-1,0;0,1,0;-1564,-391,652;-24046,-5979,10528",
+         "3.3.49.1 49.1 a 1 (2*w^2+w-6) 49 -2,0,1;-3,-1,1;1,1,0;-156,-26,62;886,192,-380",
+         "3.3.49.1 56.1 a 1 (-2*w^2-2*w+4) 56 1,0,0;0,0,0;1,0,0;-2731,0,0;-55146,0,0",
+         "3.3.49.1 64.1 a 1 (4) 64 0,0,0;0,-1,0;0,0,0;-3929,-971,1742;-95292,-23535,42399"],
+        ["3.3.49.1 27.1 a 1 (3):27:1:13:13:1:-1:17:13 [] (1594323)",
+         "3.3.49.1 49.1 a 1 (-w^2-w+2):7:2:3:0:0:-1:3:2 [] (7)",
+         "3.3.49.1 56.1 a 1 (-w^2-w+2):7:1:6:6:1:-1:10:6;(2):8:1:9:9:-1:1:13:1 [] (25088)",
+         "3.3.49.1 64.1 a 1 (2):8:2:8:0:0:-1:-4:1 [] (256)"]),
 }
 
 
@@ -510,7 +755,7 @@ def _sample_files(field_label):
 
     INPUT:
 
-    - ``field_label`` -- ``'2.2.5.1'`` or ``'2.2.65.1'``
+    - ``field_label`` -- ``'2.2.5.1'``, ``'2.2.65.1'`` or ``'3.3.49.1'``
 
     EXAMPLES::
 
@@ -542,7 +787,8 @@ def _main(arguments):
         31.1: 1 isogeny class, ... s
         31.2: 1 isogeny class, ... s
         {'levels': 2, 'classes': 2, 'levels_ok': 2, 'classes_ok': 2,
-         'bad_primes': 2, 'values_ok': 2, 'signs_ok': 2}
+         'bad_primes': 2, 'values_ok': 2, 'signs_ok': 2, 'levels_skipped': 0,
+         'classes_skipped': 0}
         0
         sage: _main([])
         usage: sage -python -m hilbert_modular_forms.tests.lmfdb_curves CURVES_FILE LOCAL_DATA_FILE [MAX_NORM]

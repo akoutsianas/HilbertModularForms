@@ -90,6 +90,21 @@ both ideals by `\mathfrak Q`. In weight `k` the operator is divided by
 `N(\mathfrak Q)^{(w-2)/2}`, so that `W_\mathfrak Q^2` is the identity on the
 forms with trivial central character, as in the LMFDB and in [AL1978]_.
 
+**The primes that divide the discriminant.** At a prime `\mathfrak p \mid
+\mathfrak D` the algebra `B_\mathfrak p` is a division algebra, and
+`\mathcal O_\mathfrak p` is its only maximal order. So a right ideal `I` has
+only one `\mathfrak p`-neighbour, `I\mathfrak P`, where `\mathfrak P` is the
+two-sided ideal of `\mathcal O` with `\mathfrak P^2 = \mathfrak p\mathcal
+O`, and `T_\mathfrak p` is a sum of one term. In weight 2 it is a
+permutation matrix. Its square is `N(\mathfrak p)^{w-2}` times the central
+operator `S_\mathfrak p`, and `T_{\mathfrak p^e} = T_\mathfrak p^e`. On the
+cuspidal part its eigenvalues are the coefficients `a(\mathfrak p)` of the
+newforms of level `\mathfrak D\mathfrak N`. When the central character is
+trivial, `a(\mathfrak p) = -N(\mathfrak p)^{(w-2)/2} w_\mathfrak p`, where
+`w_\mathfrak p = \pm 1` is the Atkin--Lehner sign of the newform at
+`\mathfrak p`. So `T_\mathfrak p` plays the part of the Atkin--Lehner
+operator at `\mathfrak p`, with the opposite sign.
+
 EXAMPLES:
 
 Over `\QQ(\sqrt 5)` at the level `(5w - 3)` of norm 31, the set `X` has two
@@ -785,7 +800,7 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
     def _check_coprime(self, n):
         r"""
         Return ``n`` as an ideal, after checking that it is a nonzero
-        integral ideal coprime to the level and to the discriminant.
+        integral ideal coprime to the level.
 
         EXAMPLES::
 
@@ -796,18 +811,17 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             sage: M._check_coprime(5*w - 3)
             Traceback (most recent call last):
             ...
-            ValueError: the ideal must be coprime to the level and to the discriminant
+            ValueError: the ideal must be coprime to the level
         """
         n = self._check_index(n)
         if not n.is_coprime(self._level):
-            raise ValueError("the ideal must be coprime to the level and to "
-                             "the discriminant")
+            raise ValueError("the ideal must be coprime to the level")
         return n
 
     def _check_index(self, n):
         r"""
         Return ``n`` as an ideal, after checking that it is a nonzero
-        integral ideal coprime to the discriminant.
+        integral ideal.
 
         EXAMPLES::
 
@@ -821,18 +835,14 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             Traceback (most recent call last):
             ...
             ValueError: the ideal must be a nonzero integral ideal
-            sage: Q = NumberField(x - 1, 'b')
-            sage: M = QuaternionicModularForms(QuaternionAlgebra(Q, -1, -1), 3)
-            sage: M._check_index(2)
+            sage: M._check_index(0)
             Traceback (most recent call last):
             ...
-            ValueError: the ideal must be coprime to the discriminant
+            ValueError: the ideal must be a nonzero integral ideal
         """
         n = self.base_field().ideal(n)
         if n.is_zero() or not n.is_integral():
             raise ValueError("the ideal must be a nonzero integral ideal")
-        if not n.is_coprime(self._algebra.discriminant()):
-            raise ValueError("the ideal must be coprime to the discriminant")
         return n
 
     def _targets(self):
@@ -872,7 +882,7 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
         the pairs `(j, \alpha)` in ``pairs[i]``.
 
         The element `\alpha` must lie in `\mathfrak a I_i I_j^{-1}` for an
-        integral ideal `\mathfrak a` coprime to the discriminant. Then
+        integral ideal `\mathfrak a`. Then
         `d\bar\alpha \in \mathcal O` for an element `d \in
         \mathrm{nrd}(I_j)` with `d \equiv 1 \pmod{\mathfrak N}`, and
         `\alpha^{-1}` acts on the projective line as its image, the adjugate
@@ -997,8 +1007,8 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
     @cached_method
     def _hecke_matrix_prime(self, P):
         r"""
-        Return the matrix of `T_P` for a prime `P` coprime to the
-        discriminant; if `P` divides the level, this is `U_P`.
+        Return the matrix of `T_P` for a prime `P`; if `P` divides the
+        level, this is `U_P`.
 
         EXAMPLES::
 
@@ -1064,8 +1074,8 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
 
     def hecke_matrix(self, n):
         r"""
-        Return the matrix of the Hecke operator `T_\mathfrak n`, for an
-        ideal `\mathfrak n` coprime to the discriminant.
+        Return the matrix of the Hecke operator `T_\mathfrak n`, for a
+        nonzero integral ideal `\mathfrak n`.
 
         In parallel weight 2 the matrix has rational entries, like the Hecke
         matrices of Sage's modular forms; in general its entries lie in
@@ -1077,7 +1087,9 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
         `\mathfrak m` and `\mathfrak n` are coprime. For a prime `\mathfrak
         q` that divides the level, `T_\mathfrak q` is the operator
         `U_\mathfrak q` (see the top of this module), and `T_{\mathfrak q^e}
-        = U_\mathfrak q^e`.
+        = U_\mathfrak q^e`. For a prime `\mathfrak p` that divides the
+        discriminant, `T_\mathfrak p` comes from the one neighbour `I
+        \mapsto I\mathfrak P`, and `T_{\mathfrak p^e} = T_\mathfrak p^e`.
 
         INPUT:
 
@@ -1122,9 +1134,9 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
 
         Over `\QQ`, as a field of degree 1, the cusp forms of level `N` on
         the algebra ramified at `p` are the classical cusp forms of level
-        `pN` that are new at `p`. The operators `U_q` for `q \mid N` have
-        the characteristic polynomials of Sage's modular symbols, also in
-        higher weight::
+        `pN` that are new at `p`. The operators `T_p` and `U_q` for `q \mid
+        N` have the characteristic polynomials of Sage's modular symbols,
+        also in higher weight::
 
             sage: Q = NumberField(x - 1, 'b')
             sage: for p, N, k in [(11, 2, 2), (2, 9, 2), (5, 6, 2), (5, 3, 4), (3, 2, 6)]:
@@ -1133,12 +1145,34 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             ....:     V = M.cuspidal_subspace()
             ....:     S = ModularSymbols(p * N, k, sign=1).cuspidal_subspace().new_subspace(p)
             ....:     print(p, N, k, [M.hecke_matrix(q).restrict(V).charpoly() == S.hecke_polynomial(q)
-            ....:                     for q in prime_divisors(N)])
-            11 2 2 [True]
-            2 9 2 [True]
-            5 6 2 [True, True]
-            5 3 4 [True]
-            3 2 6 [True]
+            ....:                     for q in prime_divisors(p * N)])
+            11 2 2 [True, True]
+            2 9 2 [True, True]
+            5 6 2 [True, True, True]
+            5 3 4 [True, True]
+            3 2 6 [True, True]
+
+        With `B` ramified at 37, the operator `T_{37}` comes from one
+        neighbour of each class: it permutes the three points of `X`. On the
+        two cusp forms its eigenvalues are the coefficients `a_{37} = -1`
+        and `1` of the elliptic curves ``37a`` and ``37b``, and they are
+        `-w_{37}`, where `w_{37}` is the Atkin--Lehner sign. Its square is
+        the identity, and `T_{37^2} = T_{37}^2`::
+
+            sage: B = QuaternionAlgebra(Q, *QuaternionAlgebra(37).invariants())
+            sage: M = QuaternionicModularForms(B, 1)
+            sage: T = M.hecke_matrix(37); T
+            [1 0 0]
+            [0 0 1]
+            [0 1 0]
+            sage: T.restrict(M.cuspidal_subspace()).charpoly().factor()
+            (x - 1) * (x + 1)
+            sage: [EllipticCurve(label).ap(37) for label in ['37a', '37b']]
+            [-1, 1]
+            sage: [-EllipticCurve(label).modular_form().atkin_lehner_eigenvalue() for label in ['37a', '37b']]
+            [-1, 1]
+            sage: M.hecke_matrix(37^2) == T^2 == 1
+            True
         """
         n = self._check_index(n)
         m = self.dimension()
@@ -1170,7 +1204,7 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
         if e == 1:
             return T
         result = T * self._hecke_matrix_prime_power(P, e - 1)
-        if P.is_coprime(self._level):
+        if P.is_coprime(self._level * self._algebra.discriminant()):
             S = self.central_operator(P)
             result -= P.norm() * S * self._hecke_matrix_prime_power(P, e - 2)
         result.set_immutable()

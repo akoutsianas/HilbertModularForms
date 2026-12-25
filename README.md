@@ -17,8 +17,9 @@ operators T_n, and their old and new subspaces, their decomposition and their
 newforms. The weight can be any weight whose entries are all even, parallel
 or not (Phase 5). At the primes that divide the level there are the operators
 U_q and the Atkin–Lehner operators W_q, and the coefficients a(q) of newforms
-(Phase 6); they agree with the LMFDB. Odd degree comes next (Phase 7); see
-`PLAN.md`.
+(Phase 6); they agree with the LMFDB. Over fields of odd degree, the package
+gives the forms that are new at some primes that divide the level exactly
+once (Phase 7). Faster code comes next (Phase 8); see `PLAN.md`.
 
 ## Example: Hilbert cusp forms
 
@@ -114,6 +115,49 @@ LMFDB of small conductor over seven real quadratic fields: 532 isogeny classes
 at 295 levels, with all 991 values a(P) and all 991 signs at the bad primes in
 agreement (see `PLAN.md`).
 
+## Example: fields of odd degree
+
+Over a field of odd degree there is no quaternion algebra that is ramified
+only at the real places. An algebra that is also ramified at a prime p gives
+the forms of level N that are new at p, for a prime p that divides N exactly
+once. The option `new_at` asks for them. Over the real subfield K of Q(ζ_7),
+a field of degree 3, the level (3) has one form, with the eigenvalues −5, −4
+and 1 of Magma's handbook at the primes of norm 7, 8 and 13:
+
+    sage: K.<a> = NumberField(x^3 + x^2 - 2*x - 1)
+    sage: S = HilbertCuspForms(K, 3, new_at=3); S
+    Hilbert cusp forms of weight 2 and level (3), new at (3), over Number Field in a with defining polynomial x^3 + x^2 - 2*x - 1
+    sage: [(P.norm(), S.hecke_matrix(P)[0, 0]) for P in K.primes_of_bounded_norm(13)]
+    [(7, -5), (8, -4), (13, 1), (13, 1), (13, 1)]
+
+A newform of level N is new at every prime that divides N, so it lies in
+these spaces whenever some prime divides N exactly once. For example, the
+elliptic curves over a cubic field are modular, and a curve with
+multiplicative reduction at some prime gives such a newform. The curve
+3.3.49.1-27.1-a2 of the LMFDB has conductor (3) and split multiplicative
+reduction at (3). Here it is written with a root v of the LMFDB's polynomial
+x³ − x² − 2x + 1 (the LMFDB calls it w):
+
+    sage: L.<v> = NumberField(x^3 - x^2 - 2*x + 1)
+    sage: E = EllipticCurve(L, [0, -v, v, -4 - v + 2*v^2, 4 + v - 2*v^2])
+    sage: f, = HilbertCuspForms(L, E.conductor(), new_at=3).newforms()
+    sage: all(f.hecke_eigenvalue(P) == E.reduction(P).trace_of_frobenius()
+    ....:     for P in L.primes_of_bounded_norm(50) if P != L.ideal(3))
+    True
+    sage: f.hecke_eigenvalue(3), f.atkin_lehner_eigenvalue(3)
+    (1, -1)
+
+At a prime p where the algebra ramifies, each ideal class has a single
+neighbour, which gives U_p, and W_p = −U_p/N(p)^{(w−2)/2}. Over Q, as a field
+of degree 1, these spaces agree with Sage's modular symbols. The forms of
+level 30 that are new at 2, 3 and 5 are the newform of the curve 30a:
+
+    sage: Q = NumberField(x - 1, 'b')
+    sage: f, = HilbertCuspForms(Q, 30, new_at=30).newforms()
+    sage: E = EllipticCurve('30a')
+    sage: all(f.hecke_eigenvalue(p) == E.ap(p) for p in prime_range(50))
+    True
+
 ## Example: higher weight
 
 In parallel weight the Hecke matrices are rational. The first cusp form of
@@ -188,6 +232,10 @@ data from which the LMFDB makes its tables), and run, for example for the
 curves over Q(√2) with conductor of norm up to 100:
 
     sage -python -m hilbert_modular_forms.tests.lmfdb_curves curves.2.2.8.1 local_data.2.2.8.1 100
+
+The files for totally real cubic fields are in the folder `cubics` of the
+same repository; the fields of discriminant less than 400 can be compared in
+the same way.
 
 ## Files
 
