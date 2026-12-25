@@ -2,11 +2,12 @@
 
 A Sage package for computing Hilbert modular forms over totally real number
 fields: spaces of cusp forms S_k(N), Hecke operators T_p indexed by prime
-ideals, new subspaces, newforms and their Hecke eigenvalues. It follows the
+ideals, Atkin–Lehner operators, new subspaces, newforms and their Hecke
+eigenvalues. It follows the
 definite (Brandt matrix) method of Dembélé, Dembélé–Donnelly and Dembélé–Voight,
 the method behind Magma's `HilbertCuspForms`.
 
-**Status:** Phases 0 to 4 of the plan are done: the package skeleton, the
+**Status:** Phases 0 to 6 of the plan are done: the package skeleton, the
 test data, the arithmetic of totally real fields (class groups and narrow
 class groups, totally positive units and generators, ζ_F(−1) and Eichler's
 mass formula), quaternion algebras over them (maximal and Eichler orders,
@@ -14,8 +15,10 @@ ideals, splittings, unit groups and classes of right ideals), the spaces
 S_k(N) of Hilbert cusp forms over fields of even degree, with their Hecke
 operators T_n, and their old and new subspaces, their decomposition and their
 newforms. The weight can be any weight whose entries are all even, parallel
-or not (Phase 5). The Hecke operators at the primes dividing the level come
-next (Phase 6); see `PLAN.md`.
+or not (Phase 5). At the primes that divide the level there are the operators
+U_q and the Atkin–Lehner operators W_q, and the coefficients a(q) of newforms
+(Phase 6); they agree with the LMFDB. Odd degree comes next (Phase 7); see
+`PLAN.md`.
 
 ## Example: Hilbert cusp forms
 
@@ -70,6 +73,46 @@ out:
     14
     sage: [f.dimension() for f in HilbertCuspForms(L, 3).newforms()]    # as in the LMFDB
     [2, 2, 3, 3]
+
+## Example: the primes that divide the level
+
+At a prime q that divides the level, the Hecke operator T_q is the operator
+U_q, and its eigenvalue on a newform is the coefficient a(q). The
+Atkin–Lehner operator W_q gives the sign of a newform at q. The newform
+2.2.5.1-45.1-a of the LMFDB has the level 3(2w − 1), of norm 45:
+
+    sage: S = HilbertCuspForms(F, 3*(2*w - 1))
+    sage: S.dimension(), S.hecke_matrix(3), S.atkin_lehner_operator(3).matrix()
+    (1, [1], [-1])
+    sage: f, = S.newforms()
+    sage: [(f.hecke_eigenvalue(q), f.atkin_lehner_eigenvalue(q)) for q in [2*w - 1, 3]]
+    [(1, -1), (1, -1)]
+
+An elliptic curve E over F with conductor N has the Hecke eigenvalues of a
+newform of level N: a(P) = N(P) + 1 − #E(Z_F/P) at the primes P of good
+reduction. At a prime of bad reduction, a(P) is 1, −1 or 0 when the reduction
+is split multiplicative, nonsplit multiplicative or additive, and the sign of
+the newform is the local root number of E. The curve y² = x³ + x² − 36x − 140
+(2.2.5.1-80.1-a1 in the LMFDB) has additive reduction at 2:
+
+    sage: E = EllipticCurve(F, [0, 1, 0, -36, -140])
+    sage: N = E.conductor(); N.norm()
+    80
+    sage: f, = HilbertCuspForms(F, N).newforms()
+    sage: P = F.ideal(3)
+    sage: f.hecke_eigenvalue(P) == P.norm() + 1 - E.reduction(P).cardinality()
+    True
+    sage: [(q, E.local_data(q).bad_reduction_type(), f.hecke_eigenvalue(q)) for q, _ in N.factor()]
+    [(Fractional ideal (2), 0, 0), (Fractional ideal (-2*w + 1), -1, -1)]
+    sage: [f.atkin_lehner_eigenvalue(q) for q, _ in N.factor()]      # the local root numbers
+    [1, 1]
+    sage: f.atkin_lehner_eigenvalue() == E.pari_curve().ellrootno()    # the global root number
+    True
+
+The package was compared in this way with all the elliptic curves of the
+LMFDB of small conductor over seven real quadratic fields: 532 isogeny classes
+at 295 levels, with all 991 values a(P) and all 991 signs at the bad primes in
+agreement (see `PLAN.md`).
 
 ## Example: higher weight
 
@@ -138,6 +181,14 @@ to the code need no new install.
 
     sage -t --long hilbert_modular_forms
 
+To compare the package with the elliptic curves of the LMFDB over a real
+quadratic field, download the files `curves.<field>` and `local_data.<field>`
+from the folder `RQF` of the repository JohnCremona/ecnf-data on GitHub (the
+data from which the LMFDB makes its tables), and run, for example for the
+curves over Q(√2) with conductor of norm up to 100:
+
+    sage -python -m hilbert_modular_forms.tests.lmfdb_curves curves.2.2.8.1 local_data.2.2.8.1 100
+
 ## Files
 
 - `PLAN.md`: the plan, with the classes, their functions and the phases of the
@@ -172,6 +223,8 @@ to the code need no new install.
   the Hecke operators `HilbertHeckeOperator`.
 - `hilbert_modular_forms/tests/known_values.py`: published values that the
   tests check, each with its source.
+- `hilbert_modular_forms/tests/lmfdb_curves.py`: the comparison with the
+  elliptic curves of the LMFDB.
 
 ## Main references
 

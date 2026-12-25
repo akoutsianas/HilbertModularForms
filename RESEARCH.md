@@ -244,7 +244,7 @@ The indefinite method needs much heavier tools than the definite one. Once per f
 ## Open questions
 
 - What exact dimension formula should the code use as an independent check? Donnelly-Voight check every space with a formula 'involving class numbers and embedding numbers', and Shimizu's formula gives dim S_k(N) directly, but this run extracted neither.
-- How are U_p (for p | N) and the Atkin-Lehner operators computed in the definite method? The sources build T_p only for p prime to N. Magma offers AtkinLehnerOperator, but its algorithm was not extracted.
+- How are U_p (for p | N) and the Atkin-Lehner operators computed in the definite method? The sources build T_p only for p prime to N. Magma offers AtkinLehnerOperator, but its algorithm was not extracted. *(Answered in Phase 6: see "Findings during the work" in PLAN.md.)*
 - For odd-degree fields, is the definite method with p ‖ N, plus the 2025 Hein-Tornaria-Voight extension to levels with v_p(N) odd, enough for a first release? Or is the Shimura-curve method (fundamental domains, word problem) needed early? Example: over a cubic field the level N = (1), or any N that is a perfect square, has no prime p ‖ N.
 
 ## Rejected claims

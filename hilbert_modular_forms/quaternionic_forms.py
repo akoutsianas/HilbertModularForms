@@ -70,6 +70,26 @@ weights they have entries in the field of
 :meth:`~hilbert_modular_forms.weight.WeightRepresentation.base_ring`. There is
 no Eisenstein part in these weights: all the forms are cuspidal.
 
+**The primes that divide the level.** For a prime `\mathfrak q \mid
+\mathfrak N` the same formula gives the operator `U_\mathfrak q`, except
+that `\alpha^{-1}` acts on the projective line through the matrix of
+`\bar\alpha`, which is not invertible modulo `\mathfrak q`: for each point
+`x`, one of the `N(\mathfrak q) + 1` neighbours maps `x` to no point, and it
+is left out. So `U_\mathfrak q` is a sum of `N(\mathfrak q)` terms,
+and `T_{\mathfrak q^e} = U_\mathfrak q^e`, as for elliptic modular forms. On
+a newform its eigenvalue is the coefficient `a(\mathfrak q)` of the
+newform.
+
+A point `(i, x)` stands for a pair of right ideals `L = I_i \supset L'`,
+where `L'` is the set of the `\beta \in I_i` whose matrices modulo
+`\mathfrak N` have their columns in the line `x`. For a divisor `\mathfrak
+Q` of `\mathfrak N` coprime to `\mathfrak N/\mathfrak Q`, the Atkin--Lehner
+operator `W_\mathfrak Q` comes from the map `(L, L') \mapsto (L' +
+\mathfrak Q L, L' \cap \mathfrak Q L)`. Applied twice, this map multiplies
+both ideals by `\mathfrak Q`. In weight `k` the operator is divided by
+`N(\mathfrak Q)^{(w-2)/2}`, so that `W_\mathfrak Q^2` is the identity on the
+forms with trivial central character, as in the LMFDB and in [AL1978]_.
+
 EXAMPLES:
 
 Over `\QQ(\sqrt 5)` at the level `(5w - 3)` of norm 31, the set `X` has two
@@ -108,8 +128,20 @@ two stabilizers fix one line each::
     sage: M.stabilizer_orders(), M.dimension()
     ((5,), 1)
 
+At the level `(5w - 3)`, the cusp form `f` of the LMFDB newform 2.2.5.1-31.2-a
+has `a((5w - 3)) = -1` and Atkin--Lehner sign `+1`. The constant function has
+`U_{(5w - 3)}`-eigenvalue `N(5w - 3) = 31` and sign `+1`::
+
+    sage: M = QuaternionicModularForms(B, 5*w - 3)
+    sage: U = M.hecke_matrix(5*w - 3); U.charpoly().factor()
+    (x - 31) * (x + 1)
+    sage: M.atkin_lehner_operator().charpoly().factor()
+    (x - 1)^2
+
 REFERENCES:
 
+- [AL1978] A. O. L. Atkin and W.-C. W. Li, *Twists of newforms and
+  pseudo-eigenvalues of W-operators*, Invent. Math. 48 (1978), 221--243.
 - [Dem2005] L. Dembélé, *Explicit computations of Hilbert modular forms on
   `\QQ(\sqrt 5)`*, Experiment. Math. 14 (2005), 457--466.
 - [DV2013] L. Dembélé and J. Voight, *Explicit methods for Hilbert modular
@@ -128,7 +160,8 @@ from sage.structure.unique_representation import UniqueRepresentation
 
 from hilbert_modular_forms.field import TotallyRealFieldData
 from hilbert_modular_forms.projective_line import ProjectiveLineNF
-from hilbert_modular_forms.quaternion import maximal_order
+from hilbert_modular_forms.quaternion import (QuaternionIdealNF, _hnf,
+                                              _new_lattice, maximal_order)
 from hilbert_modular_forms.weight import WeightRepresentation, weight_tuple
 
 
@@ -765,26 +798,88 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             ...
             ValueError: the ideal must be coprime to the level and to the discriminant
         """
-        n = self.base_field().ideal(n)
-        if n.is_zero() or not n.is_integral():
-            raise ValueError("the ideal must be a nonzero integral ideal")
-        if not n.is_coprime(self._level * self._algebra.discriminant()):
+        n = self._check_index(n)
+        if not n.is_coprime(self._level):
             raise ValueError("the ideal must be coprime to the level and to "
                              "the discriminant")
         return n
 
-    def _point_map(self, pairs):
+    def _check_index(self, n):
+        r"""
+        Return ``n`` as an ideal, after checking that it is a nonzero
+        integral ideal coprime to the discriminant.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import QuaternionicModularForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: M = QuaternionicModularForms(QuaternionAlgebra(F, -1, -1), 5*w - 3)
+            sage: M._check_index(5*w - 3)
+            Fractional ideal (5*w - 3)
+            sage: M._check_index(w/2)
+            Traceback (most recent call last):
+            ...
+            ValueError: the ideal must be a nonzero integral ideal
+            sage: Q = NumberField(x - 1, 'b')
+            sage: M = QuaternionicModularForms(QuaternionAlgebra(Q, -1, -1), 3)
+            sage: M._check_index(2)
+            Traceback (most recent call last):
+            ...
+            ValueError: the ideal must be coprime to the discriminant
+        """
+        n = self.base_field().ideal(n)
+        if n.is_zero() or not n.is_integral():
+            raise ValueError("the ideal must be a nonzero integral ideal")
+        if not n.is_coprime(self._algebra.discriminant()):
+            raise ValueError("the ideal must be coprime to the discriminant")
+        return n
+
+    def _targets(self):
+        r"""
+        Return the numbers of the points of ``self.points()`` at which the
+        forms can be nonzero.
+
+        In weight 2 these are all the points. In other weights the value of a
+        form at a point lies in the invariants of its stabilizer, which can
+        be 0.
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt 5)` at level 1 there is one point, and its stabilizer
+        is the group `A_5` of order 60. In weight `(2, 4)` the units act on
+        the representation of dimension 3 as the rotations of an icosahedron,
+        which fix no vector::
+
+            sage: from hilbert_modular_forms import QuaternionicModularForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: B = QuaternionAlgebra(F, -1, -1)
+            sage: QuaternionicModularForms(B, 1)._targets()
+            [0]
+            sage: M = QuaternionicModularForms(B, 1, [2, 4])
+            sage: M.stabilizer_orders(), M._targets(), M.dimension()
+            ((60,), [], 0)
+        """
+        if self._weight_representation is None:
+            return list(range(len(self._points)))
+        return [t for t, E in enumerate(self._invariants) if E.nrows()]
+
+    def _point_map(self, pairs, partial=False):
         r"""
         Return the matrix of the operator `f \mapsto \sum f(j, \alpha^{-1}
-        x)`, where for a point `(i, x)` the sum runs over the pairs
-        `(j, \alpha)` in ``pairs[i]``.
+        x)\rho(\bar\alpha)`, where for a point `(i, x)` the sum runs over
+        the pairs `(j, \alpha)` in ``pairs[i]``.
 
         The element `\alpha` must lie in `\mathfrak a I_i I_j^{-1}` for an
-        integral ideal `\mathfrak a` coprime to the level, and its reduced
-        norm must be coprime to the level. Then `d\bar\alpha \in \mathcal O`
-        for an element `d \in \mathrm{nrd}(I_j)` with `d \equiv 1
-        \pmod{\mathfrak N}`, and `\alpha^{-1}` acts on the projective line as
-        its image.
+        integral ideal `\mathfrak a` coprime to the discriminant. Then
+        `d\bar\alpha \in \mathcal O` for an element `d \in
+        \mathrm{nrd}(I_j)` with `d \equiv 1 \pmod{\mathfrak N}`, and
+        `\alpha^{-1}` acts on the projective line as its image, the adjugate
+        of the matrix of `\alpha`. When the reduced norm of `\alpha` is
+        coprime to the level, `\alpha^{-1} x` is always a point. Otherwise
+        ``partial`` must be ``True``, and the pairs for which `\alpha^{-1} x`
+        is not a point are left out.
 
         EXAMPLES:
 
@@ -799,98 +894,111 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             sage: M._point_map([[(0, B.one())]])
             [1 0]
             [0 1]
+            sage: M = QuaternionicModularForms(B, 11, 4)
+            sage: M._point_map([[(0, B.one())]]) == 1
+            True
+
+        At the prime `(5w - 3)` of the level, each point has 31 neighbours,
+        not 32::
+
+            sage: M = QuaternionicModularForms(B, 5*w - 3)
+            sage: data = M.ideal_classes().hecke_data(F.ideal(5*w - 3))
+            sage: [sum(c) for c in M._point_map(data, partial=True).columns()]
+            [31, 31]
         """
-        if self._weight_representation is not None:
-            return self._point_map_with_weight(pairs)
         P1 = self._projective_line
-        m = self.dimension()
-        T = matrix(ZZ, m, m, sparse=True)
-        local = {}
-        for target, (i, x) in enumerate(self._points):
-            for position, (j, alpha) in enumerate(pairs[i]):
-                if self._splitting is None:
-                    y = 0
-                else:
+
+        def terms():
+            local = {}
+            for target in self._targets():
+                i, x = self._points[target]
+                for position, (j, alpha) in enumerate(pairs[i]):
                     key = (i, position)
-                    if key not in local:
-                        M = self._matrix(j, alpha.conjugate())
-                        local[key] = P1._local_matrices(M)
-                    y = P1._image(local[key], x)
-                T[self._point_index[j][y], target] += 1
-        return T.dense_matrix().change_ring(QQ)
+                    if self._splitting is None:
+                        y = 0
+                    else:
+                        if key not in local:
+                            M = self._matrix(j, alpha.conjugate())
+                            local[key] = P1._local_matrices(M)
+                        y = P1._image(local[key], x, partial)
+                        if y is None:
+                            continue
+                    yield target, j, y, alpha, key
 
-    def _point_map_with_weight(self, pairs):
+        return self._assemble(terms())
+
+    def _assemble(self, terms):
         r"""
-        Return the matrix of the operator `f \mapsto \sum f(j, \alpha^{-1}
-        x)\rho(\bar\alpha)`, in a weight other than parallel weight 2.
+        Return the matrix of the operator `f \mapsto \sum f(j,
+        y)\rho(\bar\alpha)`, given by the terms ``(target, j, y, alpha,
+        key)``.
 
-        See :meth:`_point_map` for ``pairs``. If `\alpha^{-1} x = \gamma y`,
-        where `y` is the point of its orbit in ``self._points`` and `\gamma
-        \in \Gamma_j`, then `f(j, \alpha^{-1} x) = f(j, y)\rho(\bar\gamma)`,
-        since `\rho(\gamma)^{-1} = \rho(\bar\gamma)` for the units
-        `\gamma`. The block of the matrix from the point `y` to the point
-        `x` is `E_y \rho(\bar\gamma)\rho(\bar\alpha)`, restricted to the
-        pivot columns of `E_x`, where `E_x` and `E_y` are the echelon bases
-        of the invariants.
+        INPUT:
 
-        EXAMPLES:
+        - ``terms`` -- an iterable of tuples ``(target, j, y, alpha, key)``.
+          Such a term adds `f(j, y)\rho(\bar\alpha)` to the value of the
+          image of `f` at the point with number ``target`` in
+          :meth:`points`. Here `y` is the number of a point of the projective
+          line, and terms with the same ``key`` must have the same
+          ``alpha``; ``alpha`` is not used in weight 2.
 
-        With one pair for each class, the identity map gives the identity
-        matrix::
+        If `(j, y) = (j, \gamma y_0)`, where `y_0` is the point of its orbit
+        in :meth:`points` and `\gamma \in \Gamma_j`, then `f(j, y) = f(j,
+        y_0)\rho(\bar\gamma)`, since `\rho(\gamma)^{-1} = \rho(\bar\gamma)`
+        for the units `\gamma`. So in weight `k` the block of the matrix from
+        `y_0` to the target `x` is `E_{y_0} \rho(\bar\gamma)\rho(\bar\alpha)`,
+        restricted to the pivot columns of `E_x`, where `E_x` and `E_{y_0}`
+        are the echelon bases of the invariants. In weight 2 the term adds 1
+        to an entry.
+
+        EXAMPLES::
 
             sage: from hilbert_modular_forms import QuaternionicModularForms
             sage: x = polygen(QQ, 'x')
             sage: F.<w> = NumberField(x^2 - x - 1)
             sage: B = QuaternionAlgebra(F, -1, -1)
-            sage: M = QuaternionicModularForms(B, 11, 4)
-            sage: M._point_map([[(0, B.one())]]) == 1
-            True
+            sage: M = QuaternionicModularForms(B, 5*w - 3)
+            sage: M._assemble([(0, 0, 0, B.one(), 0), (1, 0, 0, B.one(), 0)])
+            [1 1]
+            [0 0]
         """
-        P1 = self._projective_line
-        W = self._weight_representation
-        K = W.base_ring()
         m = self.dimension()
-        offsets = self._offsets
-        blocks = {}
-        local = {}
+        index = self._point_index
+        W = self._weight_representation
+        if W is None:
+            T = matrix(ZZ, m, m, sparse=True)
+            for target, j, y, _, _ in terms:
+                T[index[j][y], target] += 1
+            return T.dense_matrix().change_ring(QQ)
+        actions = {}
         units = {}
-        for target, (i, x) in enumerate(self._points):
-            E = self._invariants[target]
-            if not E.nrows():
+        blocks = {}
+        for target, j, y, alpha, key in terms:
+            source = index[j][y]
+            D = self._invariants[source]
+            if not D.nrows():
                 continue
-            pivots = E.pivots()
-            for position, (j, alpha) in enumerate(pairs[i]):
-                key = (i, position)
-                if key not in local:
-                    if self._splitting is None:
-                        L = None
-                    else:
-                        L = P1._local_matrices(self._matrix(j, alpha.conjugate()))
-                    local[key] = (L, W.action(alpha.conjugate()))
-                L, A = local[key]
-                y = 0 if L is None else P1._image(L, x)
-                source = self._point_index[j][y]
-                D = self._invariants[source]
-                if not D.nrows():
-                    continue
-                g = self._transversal[j][y]
-                if (j, g) not in units:
-                    units[j, g] = W.action(self._elements[j][g].conjugate())
-                block = (D * units[j, g] * A).matrix_from_columns(pivots)
-                if (source, target) in blocks:
-                    blocks[source, target] += block
-                else:
-                    blocks[source, target] = block
-        T = matrix(K, m, m)
+            if key not in actions:
+                actions[key] = W.action(alpha.conjugate())
+            g = self._transversal[j][y]
+            if (j, g) not in units:
+                units[j, g] = W.action(self._elements[j][g].conjugate())
+            pivots = self._invariants[target].pivots()
+            block = (D * units[j, g] * actions[key]).matrix_from_columns(pivots)
+            if (source, target) in blocks:
+                blocks[source, target] += block
+            else:
+                blocks[source, target] = block
+        T = matrix(W.base_ring(), m, m)
         for (source, target), block in blocks.items():
-            T.set_block(offsets[source], offsets[target], block)
+            T.set_block(self._offsets[source], self._offsets[target], block)
         return T
 
     @cached_method
     def _hecke_matrix_prime(self, P):
         r"""
-        Return the matrix of `T_P` for a prime `P` coprime to the level and
-        to the discriminant.
+        Return the matrix of `T_P` for a prime `P` coprime to the
+        discriminant; if `P` divides the level, this is `U_P`.
 
         EXAMPLES::
 
@@ -901,8 +1009,12 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             sage: M._hecke_matrix_prime(F.ideal(3))
             [5 3]
             [5 7]
+            sage: M._hecke_matrix_prime(F.ideal(5*w - 3))
+            [11 12]
+            [20 19]
         """
-        T = self._point_map(self._classes.hecke_data(P))
+        partial = not P.is_coprime(self._level)
+        T = self._point_map(self._classes.hecke_data(P), partial)
         T.set_immutable()
         return T
 
@@ -953,7 +1065,7 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
     def hecke_matrix(self, n):
         r"""
         Return the matrix of the Hecke operator `T_\mathfrak n`, for an
-        ideal `\mathfrak n` coprime to the level and to the discriminant.
+        ideal `\mathfrak n` coprime to the discriminant.
 
         In parallel weight 2 the matrix has rational entries, like the Hecke
         matrices of Sage's modular forms; in general its entries lie in
@@ -962,7 +1074,10 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
         ideals; for prime powers it follows from `T_{P^{e+1}} = T_P T_{P^e} -
         N(P) S_P T_{P^{e-1}}`, where `S_P` is the central operator, and
         `T_{\mathfrak m\mathfrak n} = T_\mathfrak m T_\mathfrak n` when
-        `\mathfrak m` and `\mathfrak n` are coprime.
+        `\mathfrak m` and `\mathfrak n` are coprime. For a prime `\mathfrak
+        q` that divides the level, `T_\mathfrak q` is the operator
+        `U_\mathfrak q` (see the top of this module), and `T_{\mathfrak q^e}
+        = U_\mathfrak q^e`.
 
         INPUT:
 
@@ -992,14 +1107,40 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             sage: set(sum(T) for T in M.hecke_matrix(4).columns())
             {21}
 
-        TESTS::
+        At the prime `(3w + 7)` of the level, of norm 61, the operator
+        `U_{(3w + 7)}` has the eigenvalue 61 on the constant function. On
+        the two cusp forms, which are new, its eigenvalues are `\pm 1`, and
+        they commute with the other Hecke operators::
 
-            sage: M.hecke_matrix(3*w + 7)
-            Traceback (most recent call last):
-            ...
-            ValueError: the ideal must be coprime to the level and to the discriminant
+            sage: U = M.hecke_matrix(3*w + 7)
+            sage: U.charpoly().factor()
+            (x - 61) * (x + 1)^2
+            sage: U * T2 == T2 * U
+            True
+            sage: M.hecke_matrix(F.ideal(3*w + 7)^2) == U^2
+            True
+
+        Over `\QQ`, as a field of degree 1, the cusp forms of level `N` on
+        the algebra ramified at `p` are the classical cusp forms of level
+        `pN` that are new at `p`. The operators `U_q` for `q \mid N` have
+        the characteristic polynomials of Sage's modular symbols, also in
+        higher weight::
+
+            sage: Q = NumberField(x - 1, 'b')
+            sage: for p, N, k in [(11, 2, 2), (2, 9, 2), (5, 6, 2), (5, 3, 4), (3, 2, 6)]:
+            ....:     B = QuaternionAlgebra(Q, *QuaternionAlgebra(p).invariants())
+            ....:     M = QuaternionicModularForms(B, N, k)
+            ....:     V = M.cuspidal_subspace()
+            ....:     S = ModularSymbols(p * N, k, sign=1).cuspidal_subspace().new_subspace(p)
+            ....:     print(p, N, k, [M.hecke_matrix(q).restrict(V).charpoly() == S.hecke_polynomial(q)
+            ....:                     for q in prime_divisors(N)])
+            11 2 2 [True]
+            2 9 2 [True]
+            5 6 2 [True, True]
+            5 3 4 [True]
+            3 2 6 [True]
         """
-        n = self._check_coprime(n)
+        n = self._check_index(n)
         m = self.dimension()
         T = identity_matrix(self.base_ring(), m)
         for P, e in n.factor():
@@ -1028,11 +1169,198 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
         T = self._hecke_matrix_prime(P)
         if e == 1:
             return T
-        S = self.central_operator(P)
-        result = T * self._hecke_matrix_prime_power(P, e - 1) - \
-            P.norm() * S * self._hecke_matrix_prime_power(P, e - 2)
+        result = T * self._hecke_matrix_prime_power(P, e - 1)
+        if P.is_coprime(self._level):
+            S = self.central_operator(P)
+            result -= P.norm() * S * self._hecke_matrix_prime_power(P, e - 2)
         result.set_immutable()
         return result
+
+    def atkin_lehner_operator(self, q=None):
+        r"""
+        Return the matrix of the Atkin--Lehner operator `W_\mathfrak q`.
+
+        INPUT:
+
+        - ``q`` -- (default: the level) an integral ideal that divides the
+          level, or a generator of it
+
+        As for Sage's modular symbols, the operator depends only on the
+        primes that divide `\mathfrak q`: it is `W_\mathfrak Q`, where
+        `\mathfrak Q = \prod_{P \mid \mathfrak q} P^{v_P(\mathfrak N)}` is
+        the largest divisor of the level `\mathfrak N` with these primes. See
+        the top of this module for its definition. It is normalized as in
+        [AL1978]_ and the LMFDB: `W_\mathfrak Q^2 = S_\mathfrak Q/N(\mathfrak
+        Q)^{w-2}`, where `S_\mathfrak Q` is the central operator and `w` the
+        largest entry of the weight. So `W_\mathfrak Q` is an involution on
+        the forms with trivial central character, while Sage's
+        ``atkin_lehner_operator`` for classical modular forms of weight `k`
+        is `N(\mathfrak Q)^{k/2 - 1}` times this.
+
+        The operators `W_\mathfrak Q` commute with each other, with the
+        central operators, with the Hecke operators `T_P` for `P \nmid
+        \mathfrak N`, and with `U_{\mathfrak q'}` for `\mathfrak q' \nmid
+        \mathfrak Q`. They need not commute with `U_\mathfrak q` for
+        `\mathfrak q \mid \mathfrak Q`: on a newform, for `\mathfrak q \|
+        \mathfrak N` and trivial central character, `U_\mathfrak q` has the
+        eigenvalue `-N(\mathfrak q)^{(w-2)/2}` times that of
+        `W_\mathfrak q`, but not on the old forms.
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt 5)` at the level `(6) = (2)(3)` there is one cusp
+        form, the base change of the elliptic curve `E` of conductor 36.
+        The operators are involutions, and `W_{(6)} = W_{(2)} W_{(3)}`::
+
+            sage: from hilbert_modular_forms import QuaternionicModularForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: M = QuaternionicModularForms(QuaternionAlgebra(F, -1, -1), 6)
+            sage: W2, W3 = M.atkin_lehner_operator(2), M.atkin_lehner_operator(3)
+            sage: W2^2 == 1, W3^2 == 1, W2 * W3 == W3 * W2 == M.atkin_lehner_operator()
+            (True, True, True)
+            sage: M.atkin_lehner_operator(1) == 1
+            True
+
+        They commute with the Hecke operators at the primes that do not
+        divide the level, and on the new forms with `U_{(2)}` and
+        `U_{(3)}`, with the eigenvalues `a(\mathfrak q) = -w_\mathfrak q`::
+
+            sage: T = M.hecke_matrix(2*w - 1)
+            sage: W2 * T == T * W2
+            True
+            sage: V = M.cuspidal_subspace().intersection(M.trivial_character_subspace())
+            sage: [(M.hecke_matrix(q) + M.atkin_lehner_operator(q)).restrict(V) == 0 for q in [2, 3]]
+            [True, True]
+
+        In weight 4 the normalization makes `W_\mathfrak q` an involution as
+        well::
+
+            sage: M = QuaternionicModularForms(QuaternionAlgebra(F, -1, -1), 5*w - 3, 4)
+            sage: W = M.atkin_lehner_operator(); W^2 == 1
+            True
+
+        When the class group is not trivial, `W_\mathfrak Q^2` is the
+        central operator `S_\mathfrak a/N(\mathfrak a)^{w-2}` for any
+        ideal `\mathfrak a` coprime to the level in the class of `\mathfrak
+        Q`. Over `\QQ(\sqrt{10})` the primes above 2 and 3 are not
+        principal::
+
+            sage: L.<a> = NumberField(x^2 - 10)
+            sage: P2, P3 = L.ideal(2, a), L.ideal(3, a + 1)
+            sage: M = QuaternionicModularForms(QuaternionAlgebra(L, -1, -1), P2, 4)
+            sage: W = M.atkin_lehner_operator()
+            sage: W^2 == M.central_operator(P3) / 3^2, W^2 == 1
+            (True, False)
+
+        Over `\QQ`, as a field of degree 1, the characteristic polynomials
+        are those of Sage's modular symbols, after the normalization::
+
+            sage: Q = NumberField(x - 1, 'b')
+            sage: for p, N, k in [(11, 2, 2), (2, 9, 2), (5, 6, 2), (5, 3, 4), (3, 2, 6)]:
+            ....:     B = QuaternionAlgebra(Q, *QuaternionAlgebra(p).invariants())
+            ....:     M = QuaternionicModularForms(B, N, k)
+            ....:     V = M.cuspidal_subspace()
+            ....:     S = ModularSymbols(p * N, k, sign=1).cuspidal_subspace().new_subspace(p)
+            ....:     ok = []
+            ....:     for q, e in factor(N):
+            ....:         W = S.atkin_lehner_operator(q^e).matrix() / q^(e * (k - 2) // 2)
+            ....:         ok.append(M.atkin_lehner_operator(q).restrict(V).charpoly() == W.charpoly())
+            ....:     print(p, N, k, ok)
+            11 2 2 [True]
+            2 9 2 [True]
+            5 6 2 [True, True]
+            5 3 4 [True]
+            3 2 6 [True]
+
+        TESTS::
+
+            sage: M = QuaternionicModularForms(QuaternionAlgebra(F, -1, -1), 6)
+            sage: M.atkin_lehner_operator(5)
+            Traceback (most recent call last):
+            ...
+            ValueError: the ideal must divide the level
+        """
+        F = self.base_field()
+        N = self._level
+        if q is None:
+            q = N
+        q = F.ideal(q)
+        if q.is_zero() or not q.is_integral():
+            raise ValueError("the ideal must be a nonzero integral ideal")
+        if not q.divides(N):
+            raise ValueError("the ideal must divide the level")
+        Q = F.ideal(1)
+        for P, _ in q.factor():
+            Q *= P ** N.valuation(P)
+        return self._atkin_lehner_matrix(self._field_data.normalized_ideal(Q))
+
+    @cached_method
+    def _atkin_lehner_matrix(self, Q):
+        r"""
+        Return the matrix of `W_\mathfrak Q`, for a divisor `\mathfrak Q` of
+        the level coprime to its cofactor.
+
+        For a point `(i, x)`, with `x = (c : d)`, let `\beta \in I_i` be an
+        element whose matrix modulo `\mathfrak N` is `\begin{pmatrix} c & 0
+        \\ d & 0 \end{pmatrix}`. Then `L' = \beta \mathcal O + \mathfrak N
+        I_i`, so `L' + \mathfrak Q I_i = \beta \mathcal O + \mathfrak Q I_i`,
+        and this ideal is `\gamma I_j` for a class `j`. The second ideal `L'
+        \cap \mathfrak Q I_i` gives the point `\bar\gamma x'` of `I_j`, the
+        image of a point `x'` under the matrix of `\bar\gamma`. Here `x'` is
+        `x` at the primes that do not divide `\mathfrak Q`; at each prime
+        power `P^e \| \mathfrak Q` it is `(0 : 1)` if `x` is `(1 : y)` with
+        `y \in P`, and `(1 : 0)` otherwise. As for the Hecke operators, the
+        term has the factor `\rho(\bar\gamma)` in weight `k`.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import QuaternionicModularForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: M = QuaternionicModularForms(QuaternionAlgebra(F, -1, -1), 5*w - 3)
+            sage: M._atkin_lehner_matrix(F.ideal(5*w - 3))
+            [1 0]
+            [0 1]
+        """
+        if Q.is_one():
+            return identity_matrix(self.base_ring(), self.dimension())
+        F = self.base_field()
+        P1 = self._projective_line
+        O = self._order
+        C = O._coordinates
+        classes = self._classes
+        in_Q = [not Q.is_coprime(P) for P, _ in P1._factors]
+
+        def terms():
+            # the ideal L depends only on i and on x modulo Q
+            found = {}
+            for target in self._targets():
+                i, x = self._points[target]
+                indices = P1._local_indices(x)
+                key = (i, tuple(t for t, here in zip(indices, in_Q) if here))
+                if key not in found:
+                    c, d = P1[x]
+                    beta = self._scales[i] * self._splitting.lift(matrix(F, 2, 2, [c, 0, d, 0]))
+                    rows = list((O._basis_matrix * C.left_matrix(C.vector(beta))).rows())
+                    rows += list(classes[i]._scale(Q)._basis_matrix.rows())
+                    L = _new_lattice(QuaternionIdealNF, C, _hnf(rows, C.dimension),
+                                     _right_order=O)
+                    j, gamma = classes.find(L)
+                    local = P1._local_matrices(self._matrix(j, gamma.conjugate()))
+                    found[key] = (j, gamma, local)
+                j, gamma, local = found[key]
+                indices = [(0 if t >= line._size else line._size) if here else t
+                           for t, line, here in zip(indices, P1._local, in_Q)]
+                y = P1._image(local, P1._number(indices))
+                yield target, j, y, gamma, key
+
+        T = self._assemble(terms())
+        w = max(self._weight)
+        if w > 2:
+            T /= Q.norm() ** ((w - 2) // 2)
+        T.set_immutable()
+        return T
 
     @cached_method
     def trivial_character_subspace(self):

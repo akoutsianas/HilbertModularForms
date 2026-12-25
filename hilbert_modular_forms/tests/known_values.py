@@ -177,6 +177,32 @@ class EigenvalueColumn:
 
 
 @dataclass(frozen=True)
+class EllipticCurveData:
+    r"""
+    An elliptic curve over a real quadratic field from the LMFDB, with its
+    reduction at the primes that divide its conductor.
+
+    By modularity, the curve has the Hecke eigenvalues of a newform of
+    parallel weight 2 with rational eigenvalues and trivial central
+    character, whose level is the conductor: at a prime `P` of good
+    reduction, `a(P) = N(P) + 1 - \#E(\ZZ_F/P)`. ``ainvs`` are the
+    Weierstrass coefficients `a_1, a_2, a_3, a_4, a_6`. ``bad_primes`` lists
+    triples ``(prime, a, sign)``: ``a`` is 1, `-1` or 0 when the reduction
+    at the prime is split multiplicative, nonsplit multiplicative or
+    additive, and ``sign`` is the local root number. These are the
+    coefficient `a(P)` of the newform and its Atkin--Lehner sign at `P`.
+    """
+    field: str
+    label: str
+    conductor: tuple
+    conductor_norm: int
+    ainvs: tuple
+    bad_primes: tuple
+    source: str = ""
+    note: str = ""
+
+
+@dataclass(frozen=True)
 class Newforms:
     r"""
     The newforms of parallel weight 2 at one level: the label of the level in
@@ -235,6 +261,9 @@ MAGMA = "Magma handbook, chapter on Hilbert modular forms"
 PSAGE = "psage (William Stein), psage/modform/hilbert/sqrt5"
 LMFDB = "LMFDB, Hilbert modular forms over 2.2.5.1"
 LMFDB_QSQRT10 = "LMFDB, Hilbert modular forms over 2.2.40.1"
+LMFDB_CURVES = ("LMFDB, elliptic curves over number fields: the data files of the "
+                "repository JohnCremona/ecnf-data on GitHub, from which the LMFDB "
+                "makes its tables (downloaded on 25 December 2026)")
 SAGE = "Sage 10.10, BrandtModule"
 
 
@@ -249,9 +278,15 @@ FIELDS = {
                     "with Sage's BrandtModule"),
     'Q(sqrt5)': Field('x^2 - x - 1', 'w', 2, 5, class_number=1,
                       note="w = (1 + sqrt(5))/2 and N(a + b*w) = a^2 + a*b - b^2"),
-    'Q(sqrt2)': Field('x^2 - 2', 'a', 2, 8),
-    'Q(sqrt10)': Field('x^2 - 10', 'a', 2, 40),
-    'Q(sqrt65)': Field('x^2 - x - 16', 'w', 2, 65,
+    'Q(sqrt2)': Field('x^2 - 2', 'a', 2, 8, class_number=1),
+    'Q(sqrt3)': Field('x^2 - 3', 'a', 2, 12, class_number=1,
+                      note="the narrow class number is 2"),
+    'Q(sqrt13)': Field('x^2 - x - 3', 'w', 2, 13, class_number=1,
+                       note="w = (1 + sqrt(13))/2"),
+    'Q(sqrt17)': Field('x^2 - x - 4', 'w', 2, 17, class_number=1,
+                       note="w = (1 + sqrt(17))/2"),
+    'Q(sqrt10)': Field('x^2 - 10', 'a', 2, 40, class_number=2),
+    'Q(sqrt65)': Field('x^2 - x - 16', 'w', 2, 65, class_number=2,
                        note="w = (1 + sqrt(65))/2"),
     'Q(sqrt85)': Field('x^2 - x - 21', 'w', 2, 85,
                        note="w = (1 + sqrt(85))/2"),
@@ -640,9 +675,10 @@ def _dembele_column(level_norm, label, values, note=""):
 #: of norm 31 to 100, up to Galois conjugation, with their eigenvalues at the
 #: primes of :data:`DEMBELE_TABLE_3_PRIMES`. The paper gives each level only by
 #: its norm, and calls the newforms of one level ``f``, or ``f1`` and ``f2``.
-#: Copied from the printed table on 24 December 2026. All 427 values at the
-#: primes that do not divide the level agree with the package, and the columns
-#: of norm 31, 41 and 45 agree with the LMFDB at all 24 primes (see
+#: Copied from the printed table on 24 December 2026. All 456 values agree
+#: with the package: 427 at the primes that do not divide the level, and 29 at
+#: the primes that divide it, where they are the eigenvalues of `U_P`. The
+#: columns of norm 31, 41 and 45 agree with the LMFDB at all 24 primes (see
 #: :func:`check_consistency`).
 DEMBELE_TABLE_3 = [
     _dembele_column(31, 'f', [-3, -2, 2, -4, 4, 4, -4, -2, -2, -1, 8, -6, -6,
@@ -721,6 +757,118 @@ DEMBELE_WEIGHT_2_4 = [
         (('2',), '-4*w + 6'), (('2*w - 1',), '3*w + 11'), (('3',), '12*w - 45'),
         (('w + 3',), '30*w + 1'), (('-w + 4',), '-21*w - 30')),
         source=DEMBELE_2005 + ", Table 2", weight=(2, 4)),
+]
+
+#: Elliptic curves from the LMFDB over seven real quadratic fields, with
+#: small conductors. Each gives a newform of parallel weight 2 with rational
+#: eigenvalues and trivial central character; the bad primes give its
+#: coefficients and Atkin--Lehner signs there (see :class:`EllipticCurveData`).
+#: The curves are chosen to have all kinds of reduction, both signs, some
+#: complex multiplication, base change, and fields with class number 2. The
+#: field generator is that of :data:`FIELDS`, which is the generator of the
+#: LMFDB. On 25 December 2026 the package was compared with all the curves of
+#: the data files up to these norms of the conductor: 300 over `\QQ(\sqrt 5)`,
+#: 100 over `\QQ(\sqrt 2)`, `\QQ(\sqrt 3)`, `\QQ(\sqrt{13})` and
+#: `\QQ(\sqrt{17})`, 50 over `\QQ(\sqrt{10})` and 30 over `\QQ(\sqrt{65})`.
+#: There were 532 isogeny classes at 295 levels. At each of these levels the
+#: number of rational newforms with trivial central character was the number
+#: of classes, each class agreed with one newform at the primes of norm at
+#: most 50, and all 991 values of `a(P)` and all 991 signs at the bad primes
+#: agreed.
+LMFDB_ELLIPTIC_CURVES = [
+    EllipticCurveData('Q(sqrt5)', '2.2.5.1-31.1-a1', ('5*w - 2',), 31,
+                      ('1', 'w + 1', 'w', 'w', '0'),
+                      ((('5*w - 2',), -1, 1),),
+                      source=LMFDB_CURVES),
+    EllipticCurveData('Q(sqrt5)', '2.2.5.1-36.1-a1', ('6',), 36,
+                      ('w + 1', 'w', 'w', '0', '0'),
+                      ((('2',), -1, 1), (('3',), -1, 1)),
+                      source=LMFDB_CURVES),
+    EllipticCurveData('Q(sqrt5)', '2.2.5.1-80.1-a1', ('-8*w + 4',), 80,
+                      ('0', '1', '0', '-36', '-140'),
+                      ((('-2*w + 1',), -1, 1), (('2',), 0, 1)),
+                      source=LMFDB_CURVES,
+                      note="the base change of the curves 20.a2 and 100.a2 over Q"),
+    EllipticCurveData('Q(sqrt5)', '2.2.5.1-81.1-a1', ('9',), 81,
+                      ('1', '-1', 'w', '-2*w', 'w'),
+                      ((('3',), 0, 1),),
+                      source=LMFDB_CURVES,
+                      note="CM by the order of discriminant -15"),
+    EllipticCurveData('Q(sqrt2)', '2.2.8.1-28.1-a1', ('-4*a + 2',), 28,
+                      ('a', '-a + 1', '0', '-9*a - 18', '-320*a - 467'),
+                      ((('a',), 0, -1), (('-2*a + 1',), 1, -1)),
+                      source=LMFDB_CURVES),
+    EllipticCurveData('Q(sqrt2)', '2.2.8.1-32.1-a1', ('4*a',), 32,
+                      ('a', '1', '0', '15*a - 22', '46*a - 69'),
+                      ((('a',), 0, 1),),
+                      source=LMFDB_CURVES,
+                      note="CM by the order of discriminant -64"),
+    EllipticCurveData('Q(sqrt2)', '2.2.8.1-34.1-a1', ('a + 6',), 34,
+                      ('a + 1', 'a - 1', 'a', '-16*a + 19', '-25*a + 31'),
+                      ((('a',), -1, 1), (('-3*a - 1',), -1, 1)),
+                      source=LMFDB_CURVES),
+    EllipticCurveData('Q(sqrt3)', '2.2.12.1-9.1-a1', ('3',), 9,
+                      ('a + 1', 'a - 1', 'a', '25*a - 45', '72*a - 127'),
+                      ((('a',), 0, 1),),
+                      source=LMFDB_CURVES,
+                      note="CM by the order of discriminant -36"),
+    EllipticCurveData('Q(sqrt3)', '2.2.12.1-24.1-a1', ('2*a + 6',), 24,
+                      ('a + 1', '1', '0', '1035*a - 1791', '-23450*a + 40617'),
+                      ((('a + 1',), 0, 1), (('a',), -1, 1)),
+                      source=LMFDB_CURVES),
+    EllipticCurveData('Q(sqrt3)', '2.2.12.1-33.1-b1', ('a + 6',), 33,
+                      ('a', 'a + 1', '1', '-727*a + 1262', '19515*a - 33800'),
+                      ((('a',), 1, -1), (('2*a + 1',), 1, -1)),
+                      source=LMFDB_CURVES),
+    EllipticCurveData('Q(sqrt13)', '2.2.13.1-4.1-a1', ('2',), 4,
+                      ('1', '1', 'w', '-29*w + 2', '-52*w - 106'),
+                      ((('2',), -1, 1),),
+                      source=LMFDB_CURVES),
+    EllipticCurveData('Q(sqrt13)', '2.2.13.1-27.1-a1', ('-3*w',), 27,
+                      ('1', 'w - 1', '1', '-w + 1', '-2'),
+                      ((('-w',), 0, -1), (('-w + 1',), 1, -1)),
+                      source=LMFDB_CURVES),
+    EllipticCurveData('Q(sqrt13)', '2.2.13.1-36.1-a1', ('6',), 36,
+                      ('w + 1', '0', 'w + 1', '1023*w - 2390', '24243*w - 55924'),
+                      ((('-w',), 1, -1), (('-w + 1',), 1, -1), (('2',), -1, 1)),
+                      source=LMFDB_CURVES),
+    EllipticCurveData('Q(sqrt17)', '2.2.17.1-8.3-a1', ('-w - 3',), 8,
+                      ('w + 1', '-w', 'w + 1', '4*w + 7', '-34*w - 53'),
+                      ((('-w - 1',), 0, 1),),
+                      source=LMFDB_CURVES),
+    EllipticCurveData('Q(sqrt17)', '2.2.17.1-16.1-a1', ('4',), 16,
+                      ('0', 'w + 1', '0', '-38*w - 77', '-268*w - 444'),
+                      ((('-w + 2',), 0, -1), (('-w - 1',), 0, -1)),
+                      source=LMFDB_CURVES),
+    EllipticCurveData('Q(sqrt17)', '2.2.17.1-18.1-a1', ('-3*w + 6',), 18,
+                      ('1', 'w', 'w', '304*w - 779', '4017*w - 10293'),
+                      ((('-w + 2',), 1, -1), (('3',), 1, -1)),
+                      source=LMFDB_CURVES),
+    EllipticCurveData('Q(sqrt10)', '2.2.40.1-6.1-b1', ('a + 2',), 6,
+                      ('1', '-a + 1', 'a + 1', '314*a - 2006', '8873*a - 39813'),
+                      ((('2', 'a'), 1, -1), (('3', 'a + 2'), 1, -1)),
+                      source=LMFDB_CURVES),
+    EllipticCurveData('Q(sqrt10)', '2.2.40.1-12.1-b1', ('6', '2*a + 2'), 12,
+                      ('a', '-a', 'a', '-5*a - 11', '50*a + 161'),
+                      ((('2', 'a'), 0, -1), (('3', 'a + 1'), -1, 1)),
+                      source=LMFDB_CURVES),
+    EllipticCurveData('Q(sqrt10)', '2.2.40.1-18.2-d1', ('18', 'a + 8'), 18,
+                      ('a', '-a', 'a', '10*a - 39', '-21*a + 66'),
+                      ((('2', 'a'), 1, -1), (('3', 'a + 2'), 0, 1)),
+                      source=LMFDB_CURVES),
+    EllipticCurveData('Q(sqrt65)', '2.2.65.1-1.1-a1', ('1',), 1,
+                      ('w', 'w', '0', '-11741*w - 41459', '-1744313*w - 6159394'),
+                      (),
+                      source=LMFDB_CURVES,
+                      note="good reduction at every prime"),
+    EllipticCurveData('Q(sqrt65)', '2.2.65.1-8.1-a1', ('4', '2*w'), 8,
+                      ('w', '-w + 1', 'w', '-3*w + 4', '-2*w + 4'),
+                      ((('2', 'w'), 0, -1), (('2', 'w + 1'), -1, 1)),
+                      source=LMFDB_CURVES),
+    EllipticCurveData('Q(sqrt65)', '2.2.65.1-10.2-a1', ('-w + 3',), 10,
+                      ('w', '-w', 'w', '13*w - 80', '107*w - 512'),
+                      ((('2', 'w + 1'), 1, -1), (('5', 'w + 2'), 1, -1)),
+                      source=LMFDB_CURVES),
 ]
 
 #: Test cases for the Shimura-curve method (phase 9): the discriminant of a
@@ -1016,7 +1164,13 @@ def check_consistency():
       bound `|\sigma(a_P)| \leq 2 N(P)^{3/2}` at both real places, at primes
       of norm 4, 5, 9, 11 and 19 that do not divide the level, and the
       number of columns of each level is the dimension in
-      :data:`DIMENSIONS`.
+      :data:`DIMENSIONS`;
+    - each curve of :data:`LMFDB_ELLIPTIC_CURVES` lies over a field of
+      :data:`FIELDS` with the discriminant of its label, the norm of its
+      conductor is that of the label, it has bad primes exactly when the
+      norm is not 1, and at a prime of multiplicative reduction the sign is
+      `-a(P)` (the local root number is `-1` exactly when the reduction is
+      split).
 
     OUTPUT: a list of strings, one for each failed check. It is empty when all
     checks pass.
@@ -1229,5 +1383,28 @@ def check_consistency():
             if count != entry.dimension:
                 problems.append(f"weight (2, 4), norm {entry.level_norm}: "
                                 f"{count} columns but dimension {entry.dimension}")
+
+    # Elliptic curves from the LMFDB
+    for curve in LMFDB_ELLIPTIC_CURVES:
+        name = curve.label
+        field = FIELDS.get(curve.field)
+        field_label, level_label, _ = curve.label.split('-')
+        if field is None or field_label != f"2.2.{field.discriminant}.1":
+            problems.append(f"{name}: the field does not match the label")
+        if int(level_label.split('.')[0]) != curve.conductor_norm:
+            problems.append(f"{name}: the norm of the conductor does not "
+                            f"match the label")
+        if (curve.conductor_norm == 1) != (not curve.bad_primes):
+            problems.append(f"{name}: the bad primes do not match the "
+                            f"conductor")
+        if len(curve.ainvs) != 5:
+            problems.append(f"{name}: five Weierstrass coefficients are "
+                            f"needed")
+        for prime, a, sign in curve.bad_primes:
+            if a not in (-1, 0, 1) or sign not in (-1, 1):
+                problems.append(f"{name}: impossible values at {_ideal(prime)}")
+            elif a and sign != -a:
+                problems.append(f"{name}: the sign at {_ideal(prime)} does "
+                                f"not match the multiplicative reduction")
 
     return problems

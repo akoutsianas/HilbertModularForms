@@ -910,13 +910,17 @@ class ProjectiveLineNF(UniqueRepresentation, SageObject):
         """
         return self._image(self._local_matrices(M), m)
 
-    def _image(self, local, m):
+    def _image(self, local, m, partial=False):
         r"""
         Return the number of the image of the point ``m`` under the matrix
         whose local multiplication matrices are ``local``, as returned by
         :meth:`_local_matrices`.
 
         This saves the conversion of the matrix when it acts on many points.
+
+        If the matrix is not invertible modulo `\mathfrak N`, the image of a
+        point need not be a point. Then a ``ValueError`` is raised, or
+        ``None`` is returned if ``partial`` is ``True``.
 
         EXAMPLES::
 
@@ -928,9 +932,48 @@ class ProjectiveLineNF(UniqueRepresentation, SageObject):
             sage: local = P1._local_matrices(M)
             sage: all(P1._image(local, m) == P1.apply(M, m) for m in range(50))
             True
+
+        The matrix `\begin{pmatrix} 2 & 0 \\ 0 & 1 \end{pmatrix}` is not
+        invertible modulo `(6)`. It maps `(1 : 0)` to `(2 : 0)`, which is not a
+        point, and it fixes `(0 : 1)`::
+
+            sage: local = P1._local_matrices(matrix(F, [[2, 0], [0, 1]]))
+            sage: P1._image(local, P1.index(1, 0), partial=True) is None
+            True
+            sage: P1._image(local, P1.index(0, 1), partial=True)
+            0
+            sage: P1._image(local, P1.index(1, 0))
+            Traceback (most recent call last):
+            ...
+            ValueError: the pair does not define a point
         """
-        return sum(L.image(matrices, t) * stride for L, matrices, t, stride
-                   in zip(self._local, local, self._local_indices(m), self._strides))
+        try:
+            return sum(L.image(matrices, t) * stride for L, matrices, t, stride
+                       in zip(self._local, local, self._local_indices(m), self._strides))
+        except ValueError:
+            if partial:
+                return None
+            raise
+
+    def _number(self, indices):
+        r"""
+        Return the number of the point whose numbers in the factors
+        `\mathbb P^1(\ZZ_F/P^e)` are ``indices``.
+
+        This is the inverse of :meth:`_local_indices`.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import ProjectiveLineNF
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: P1 = ProjectiveLineNF(F.ideal(6))
+            sage: P1._number([2, 1])
+            7
+            sage: all(P1._number(P1._local_indices(m)) == m for m in range(50))
+            True
+        """
+        return sum(t * stride for t, stride in zip(indices, self._strides))
 
     def permutation(self, M):
         r"""

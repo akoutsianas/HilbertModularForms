@@ -3,9 +3,8 @@
 This plan was approved on 23 December 2026. The research behind it is in
 [RESEARCH.md](RESEARCH.md).
 
-**Status:** Phases 0 to 5 are done. Phase 6 (the operators at the primes
-dividing the level) is next. Odd weights, left out of Phase 5, are still
-open.
+**Status:** Phases 0 to 6 are done. Phase 7 (odd degree, p-new parts) is
+next. Odd weights, left out of Phase 5, are still open.
 
 ## Decisions
 
@@ -118,6 +117,40 @@ Answers of 23 December 2026 to the questions that came with the plan:
   agree, and the dimensions 1, 3 and 74 of his Examples 3.5–3.7 too. The
   old forms in weights 4 and 6 agree with the dimension formula at every
   level tried.
+- **U_q at a prime q that divides the level (Phase 6).** T_q is computed
+  from the N(q) + 1 neighbours of each class, as at the good primes. When q
+  divides N, the matrix of ᾱ is not invertible modulo q, and for each point x
+  of P^1 exactly one neighbour sends x to no point. Leaving it out gives U_q,
+  a sum of N(q) terms, and T_{q^e} = U_q^e. On a newform the eigenvalue of U_q
+  is a(q). Over Q (degree 1) the characteristic polynomial of U_q agrees with
+  that of Sage's classical U_p, in five cases of weight 2 to 6.
+- **Atkin–Lehner operators (Phase 6).** A point (i, x) is a pair of lattices
+  L ⊃ L', with L = I_i and L/L' cyclic of order N. For a divisor Q of N with
+  Q and N/Q coprime, W_Q sends it to (L' + QL, L' ∩ QL). Applied twice this
+  gives Q·(L, L'), and W_{Q1} W_{Q2} = W_{Q1 Q2}. The operator is divided by
+  N(Q)^{(w−2)/2}, so W_Q² = S_Q/N(Q)^{w−2}, which is χ(Q) on the forms with
+  central character χ. This is the normalization of the LMFDB and of
+  Atkin–Li; Sage's classical `atkin_lehner_operator` is N(Q)^{k/2−1} times
+  this one. On a newform with trivial central character, a(q) = −N(q)^{(w−2)/2}
+  times the sign at q when q ‖ N, and a(q) = 0 when q² | N; the tests check
+  both. On old forms, U_q and W_q need not commute: at the level 2(5w − 3)
+  over Q(√5), U_2 has the characteristic polynomial x² + 3x + 4 on the two
+  old forms, while W_2² = 1.
+- **Comparison with the LMFDB (Phase 6).** The LMFDB web pages ask for a
+  reCAPTCHA, so the comparison used the data files from which the LMFDB makes
+  its tables of elliptic curves over number fields (the repository
+  JohnCremona/ecnf-data on GitHub). By modularity, each curve gives a rational
+  newform with trivial central character. At a bad prime, a(P) is 1, −1 or 0
+  for split multiplicative, nonsplit multiplicative or additive reduction, and
+  the sign is the local root number of the curve. All the curves with
+  conductor of norm up to 300 over Q(√5), 100 over Q(√2), Q(√3), Q(√13) and
+  Q(√17), 50 over Q(√10) and 30 over Q(√65) were compared: 532 isogeny
+  classes at 295 levels. At each level there were as many rational newforms
+  as classes, each class agreed with exactly one newform at the primes of
+  norm up to 50, and all 991 values of a(P) and all 991 signs at the bad
+  primes agreed. The module `tests/lmfdb_curves.py` repeats this comparison.
+  The test data has 22 of these curves, and a doctest checks them, also
+  against the global root number computed by PARI (the sign of W_N).
 
 ## What the research found
 
@@ -338,10 +371,12 @@ W_k^{Γ_x} over the classes i and the Γ_i-orbits x on P^1(Z_F/N). For F = Q and
 weight 2 it is the same as Sage's `BrandtModule`.
 - `dimension()`, `basis()`, `points()`, `stabilizer_orders()`,
   `inner_product_matrix()`
-- `hecke_matrix(n)`: T_n for n prime to N·disc(B), with rational entries,
-  acting on the right on the row vectors of values; each column of T_p adds
-  up to N(p)+1. T_p comes from `hecke_data(p)`, and T_n from the usual Hecke
-  recursion T_{p^{e+1}} = T_p T_{p^e} − N(p) S_p T_{p^{e−1}}.
+- `hecke_matrix(n)`: T_n for n prime to disc(B), with rational entries,
+  acting on the right on the row vectors of values; in weight 2 each column
+  of T_p adds up to N(p)+1 when p does not divide N. T_p comes from
+  `hecke_data(p)`, and T_n from the usual Hecke recursion T_{p^{e+1}} =
+  T_p T_{p^e} − N(p) S_p T_{p^{e−1}}. At a prime q | N it is U_q, and
+  T_{q^e} = U_q^e (*Phase 6*).
 - `central_operator(a)`: the operator S_a, f ↦ f(a·), for an ideal a.
 - `trivial_character_subspace()`: the vectors fixed by every
   `central_operator(a)`: the forms with trivial central character. This
@@ -351,7 +386,8 @@ weight 2 it is the same as Sage's `BrandtModule`.
   dimension h^+. They exist only in parallel weight 2.
 - `cuspidal_subspace()`: the orthogonal complement of the Eisenstein part, for
   the inner product weighted by 1/#Γ_x.
-- `atkin_lehner_operator(q)`: comes in Phase 6.
+- `atkin_lehner_operator(q)`: W_Q, where Q is the largest divisor of N
+  whose primes are those of q (*done in Phase 6*).
 
 *Done in Phase 3* for parallel weight 2, and in Phase 5 for even weights
 (`base_ring()`, `weight_representation()`; there is no Eisenstein part, and
@@ -378,7 +414,8 @@ unless `trivial_central_character=True`.
 - `decomposition()`: the isotypic pieces for the T_n with n prime to N. A
   new piece is one newform and its Galois conjugates; an old piece holds
   the σ_0(N/M) copies of a newform of a lower level M. (*Done in Phase 4.*)
-- `newforms()` (*done in Phase 4*), and `atkin_lehner_operator(q)` (Phase 6)
+- `newforms()` (*done in Phase 4*), and `atkin_lehner_operator(q)` (*done in
+  Phase 6*)
 
 It talks to the engine only through a small "back end" interface: the back
 end gives `dimension()` and `hecke_matrix(n)` in a fixed basis. The definite
@@ -392,20 +429,21 @@ the old part, or one irreducible piece.
   `decomposition()`, `newform()`, and also `is_new()`, `intersection()` and
   `is_subspace()` (*done in Phase 4*)
 
-**`HilbertHeckeOperator`** represents T_n, for an ideal n of Z_F prime to N,
-acting on a given space.
+**`HilbertHeckeOperator`** represents T_n, for a nonzero ideal n of Z_F
+(with U_q at the primes q | N, since Phase 6), an Atkin–Lehner operator W_q
+(Phase 6), or a sum or product of these, acting on a given space.
 - `matrix()`, `charpoly()`, `eigenvalues()`, `index()`, and sums and products
   of operators. *Done in Phase 3.*
 
 **`HilbertNewform`** represents a newform up to Galois conjugacy, given by its
 Hecke eigenvalues.
 - `hecke_eigenvalue_field()`, `hecke_eigenvalue(p)`
-- `coefficient(n)`: a(n), computed from the eigenvalues. So far only for n
-  prime to N; the other n need U_p (Phase 6).
+- `coefficient(n)`: a(n), computed from the eigenvalues, for every n; at
+  the primes q | N, a(q) is the eigenvalue of U_q (*Phase 6*).
 - `level()`, `weight()`, `base_field()`, `dimension()`, `hecke_polynomial(n)`
-  and `subspace()`, and `atkin_lehner_eigenvalue(q)` (Phase 6)
+  and `subspace()`, and `atkin_lehner_eigenvalue(q)` (*Phase 6*)
 
-(*Done in Phase 4, except where Phase 6 is named.*) The Hecke eigenvalue
+(*Done in Phase 4, and in Phase 6 where it is named.*) The Hecke eigenvalue
 field is given by a defining polynomial reduced with PARI's `polredabs`.
 
 As in Sage's `BrandtModule`, a form here is a vector, not a q-expansion.
@@ -516,8 +554,17 @@ commit message, and the user makes the commit.
     over Q(√5) and Q(√10), with the old forms checked against the dimension
     formula.
 - **Phase 6, bad primes:** the Atkin–Lehner operators W_q, the operators U_p,
-  and a_p for p | N.
-  - *Tests:* LMFDB signs and a_p (for 31.1-a: sign +1 and a_p = −1).
+  and a_p for p | N. *Done.*
+  - *Tests:* the LMFDB signs and a_p of 31.1-a (sign +1 and a_p = −1),
+    41.2-a and 45.1-a; the 29 values of Dembélé's Table 3 at the primes that
+    divide the level; 22 elliptic curves of the LMFDB over seven real
+    quadratic fields (reduction types, local root numbers, and PARI's global
+    root number); over Q, the characteristic polynomials of U_p and W_q
+    against Sage's modular symbols; the relations W_q² = χ(q), W_{q1} W_{q2} =
+    W_{q1 q2}, T_{q^e} = U_q^e, a(q) = −N(q)^{(w−2)/2} w_q (q ‖ N) and a(q) = 0
+    (q² | N), in weights 2 and 4. Outside the doctests, all 991 bad-prime
+    values and signs of 532 isogeny classes of curves agree (see "Findings
+    during the work").
 - **Phase 7, odd degree (p-new parts):** B ramified at a prime p ‖ N. *Tests:*
   - Q(ζ_7)^+ at level 3: new dimension 1, with eigenvalues −5, −4, 1, 1, 1 at
     the primes of norm 7, 8, 13, 13, 13
@@ -550,9 +597,11 @@ The code will also check itself in a debug mode:
   correct set is I_i I_j^{-1}. So the tests compare characteristic polynomials
   and eigenvalues, never raw matrices.
 - **Bad primes:** the research did not find how Magma computes Atkin–Lehner and
-  U_p in this method. Phase 6 works it out: W_q sends a pair (class, point of
-  P^1) to another pair, through the ideals of norm q. The result is tested
-  against the LMFDB.
+  U_p in this method. Phase 6 worked it out: W_q sends a pair of lattices
+  (L, L') to (L' + QL, L' ∩ QL), and U_q leaves out one neighbour of each
+  point (see "Findings during the work"). The results agree with the LMFDB.
+  The operators at the primes that divide disc(B), needed in Phase 7, are
+  still open.
 - **Odd degree:** until Phase 9, levels with no prime p ‖ N are out of reach,
   for example N = (1) over a cubic field. A 2025 paper by Hein, Tornaria and
   Voight (arXiv:2506.21981) seems to extend the definite method to more levels;

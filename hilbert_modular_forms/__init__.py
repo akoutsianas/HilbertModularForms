@@ -3,7 +3,8 @@ Hilbert modular forms over totally real number fields
 
 This package computes spaces of Hilbert cusp forms `S_k(\mathfrak N)` over a
 totally real number field `F`, with the Hecke operators `T_\mathfrak p`
-indexed by prime ideals, new subspaces and newforms.
+indexed by prime ideals, the Atkin--Lehner operators, new subspaces and
+newforms.
 
 The computation takes place on a totally definite quaternion algebra `B` over
 `F`. By the Jacquet--Langlands correspondence, Hilbert cusp forms have the
@@ -16,8 +17,10 @@ At the moment the package contains the test data (phase 0 of the plan), the
 arithmetic of totally real fields (phase 1), quaternion orders and ideals
 over them (phase 2), Hilbert cusp forms of parallel weight 2 over fields of
 even degree, with their Hecke operators (phase 3), their old and new
-subspaces, decomposition and newforms (phase 4), and the same in every
-weight whose entries are all even, parallel or not (phase 5):
+subspaces, decomposition and newforms (phase 4), the same in every weight
+whose entries are all even, parallel or not (phase 5), and the operators
+`U_\mathfrak q` and `W_\mathfrak q` at the primes `\mathfrak q` that divide
+the level (phase 6):
 
 - :func:`~hilbert_modular_forms.hilbert_cusp_forms.HilbertCuspForms`: the
   space `S_k(\mathfrak N)`, with

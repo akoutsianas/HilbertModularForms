@@ -4,8 +4,10 @@ Hilbert cusp forms
 Let `F` be a totally real number field and `\mathfrak N` a nonzero ideal of
 `\ZZ_F`. This module gives the space `S_k(\mathfrak N)` of Hilbert cusp forms
 of weight `k` and level `\mathfrak N` over `F`, with trivial nebentypus, the
-Hecke operators `T_\mathfrak n` on it, for the ideals `\mathfrak n` coprime
-to `\mathfrak N`, its new and old subspaces, and its newforms.
+Hecke operators `T_\mathfrak n` on it (at the primes `\mathfrak q` that
+divide `\mathfrak N`, `T_\mathfrak q` is the operator `U_\mathfrak q`), the
+Atkin--Lehner operators `W_\mathfrak q`, its new and old subspaces, and its
+newforms.
 
 When `F` has even degree, the space is computed with the definite method, as
 in Magma: there is a quaternion algebra `B` over `F` that is ramified at the
@@ -527,15 +529,16 @@ class _DefiniteBackEnd(SageObject):
 
         INPUT:
 
-        - ``n`` -- a nonzero integral ideal coprime to the level
+        - ``n`` -- a nonzero integral ideal
 
         EXAMPLES::
 
             sage: from hilbert_modular_forms.hilbert_cusp_forms import _DefiniteBackEnd
             sage: x = polygen(QQ, 'x')
             sage: F.<w> = NumberField(x^2 - x - 1)
-            sage: _DefiniteBackEnd(F, F.ideal(5*w - 3), (2, 2), False).hecke_matrix(F.ideal(3))
-            [2]
+            sage: E = _DefiniteBackEnd(F, F.ideal(5*w - 3), (2, 2), False)
+            sage: E.hecke_matrix(F.ideal(3)), E.hecke_matrix(F.ideal(5*w - 3))
+            ([2], [-1])
 
         The matrices have integer entries::
 
@@ -543,8 +546,46 @@ class _DefiniteBackEnd(SageObject):
             sage: E.hecke_matrix(F.ideal(2)).denominator()
             1
         """
+        return self._on_cusp_forms(self._forms.hecke_matrix(n))
+
+    def atkin_lehner_matrix(self, Q):
+        r"""
+        Return the matrix of the Atkin--Lehner operator `W_\mathfrak Q` on
+        the cusp forms, in the basis of :meth:`basis_matrix`.
+
+        INPUT:
+
+        - ``Q`` -- a divisor of the level that is coprime to its cofactor
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms.hilbert_cusp_forms import _DefiniteBackEnd
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: E = _DefiniteBackEnd(F, F.ideal(6*w - 3), (2, 2), False)
+            sage: E.atkin_lehner_matrix(F.ideal(3)), E.atkin_lehner_matrix(F.ideal(6*w - 3))
+            ([-1], [1])
+        """
+        return self._on_cusp_forms(self._forms.atkin_lehner_operator(Q))
+
+    def _on_cusp_forms(self, T):
+        r"""
+        Return the matrix on the cusp forms, in the basis of
+        :meth:`basis_matrix`, of the operator with matrix ``T`` on the
+        quaternionic modular forms; the operator must preserve the cusp
+        forms.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms.hilbert_cusp_forms import _DefiniteBackEnd
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: E = _DefiniteBackEnd(F, F.ideal(5*w - 3), (2, 2), False)
+            sage: E._on_cusp_forms(matrix(QQ, [[2, 0], [0, 2]]))
+            [2]
+        """
         B = self._basis
-        T = B.solve_left(B * self._forms.hecke_matrix(n))
+        T = B.solve_left(B * T)
         T.set_immutable()
         return T
 
@@ -632,8 +673,9 @@ class _HilbertCuspFormsSpace(SageObject):
 
         INPUT:
 
-        - ``n`` -- a nonzero integral ideal coprime to the level, or a
-          generator of it
+        - ``n`` -- a nonzero integral ideal, or a generator of it. At the
+          primes `\mathfrak q` that divide the level, `T_{\mathfrak q^e}` is
+          `U_\mathfrak q^e`.
 
         EXAMPLES::
 
@@ -655,8 +697,7 @@ class _HilbertCuspFormsSpace(SageObject):
 
         INPUT:
 
-        - ``n`` -- a nonzero integral ideal coprime to the level, or a
-          generator of it
+        - ``n`` -- a nonzero integral ideal, or a generator of it
         - ``var`` -- (default: ``'x'``) the name of the variable
 
         EXAMPLES:
@@ -674,6 +715,61 @@ class _HilbertCuspFormsSpace(SageObject):
             T^2 + T - 11
         """
         return self.hecke_matrix(n).charpoly(var)
+
+    def atkin_lehner_operator(self, q=None):
+        r"""
+        Return the Atkin--Lehner operator `W_\mathfrak q` on ``self``.
+
+        INPUT:
+
+        - ``q`` -- (default: the level) an integral ideal that divides the
+          level, or a generator of it
+
+        As for Sage's modular symbols, the operator depends only on the
+        primes that divide `\mathfrak q`: it is `W_\mathfrak Q` for the
+        largest divisor `\mathfrak Q` of the level with these primes. It is
+        normalized as in the LMFDB, so that it is an involution on the forms
+        with trivial central character. See
+        :meth:`~hilbert_modular_forms.quaternionic_forms.QuaternionicModularForms.atkin_lehner_operator`
+        for its definition and properties.
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt 5)` at the level `(6w - 3) = (2w - 1)(3)`, of norm
+        45, there is one form, the base change of the elliptic curve 15a.
+        Its Atkin--Lehner signs are those of the LMFDB newform
+        2.2.5.1-45.1-a::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: S = HilbertCuspForms(F, 6*w - 3)
+            sage: W = S.atkin_lehner_operator(3); W
+            Atkin-Lehner operator W_(3) on Hilbert cusp forms of weight 2 and level (6*w - 3) over Number Field in w with defining polynomial x^2 - x - 1
+            sage: W.matrix(), S.atkin_lehner_operator(2*w - 1).matrix()
+            ([-1], [-1])
+
+        On a space of old forms `W_\mathfrak q` and `U_\mathfrak q` need not
+        commute. At the level `(2)(5w - 3)`, of norm 124, the newform of
+        level `(5w - 3)` gives two old forms::
+
+            sage: S = HilbertCuspForms(F, 2*(5*w - 3))
+            sage: V = S.old_subspace(2); V.dimension()
+            2
+            sage: U, W = V.hecke_operator(2), V.atkin_lehner_operator(2)
+            sage: (W^2).matrix() == 1, U * W == W * U
+            (True, False)
+
+        On these two old forms `U_{(2)}` has the characteristic polynomial
+        `x^2 - a((2)) x + N((2)) = x^2 + 3x + 4`, where `a((2)) = -3` is the
+        eigenvalue of the newform of level `(5w - 3)`::
+
+            sage: U.charpoly()
+            x^2 + 3*x + 4
+        """
+        Q = self.ambient()._hall_divisor(q)
+        name = f"Atkin-Lehner operator W_{Q._repr_short()}"
+        return HilbertHeckeOperator(self, self._atkin_lehner_matrix(Q), name=name)
 
     def is_subspace(self, other):
         r"""
@@ -1164,7 +1260,7 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
     def _check_index(self, n):
         r"""
         Return ``n`` as an ideal of `\ZZ_F`, after checking that it is a
-        nonzero integral ideal coprime to the level.
+        nonzero integral ideal.
 
         EXAMPLES::
 
@@ -1172,12 +1268,8 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             sage: x = polygen(QQ, 'x')
             sage: F.<w> = NumberField(x^2 - x - 1)
             sage: S = HilbertCuspForms(F, 5*w - 3)
-            sage: S._check_index(2)
-            Fractional ideal (2)
-            sage: S._check_index(5*w - 3)
-            Traceback (most recent call last):
-            ...
-            ValueError: the ideal must be coprime to the level
+            sage: S._check_index(2), S._check_index(5*w - 3)
+            (Fractional ideal (2), Fractional ideal (5*w - 3))
             sage: S._check_index(w/2)
             Traceback (most recent call last):
             ...
@@ -1186,9 +1278,58 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
         n = self._field.ideal(n)
         if n.is_zero() or not n.is_integral():
             raise ValueError("the ideal must be a nonzero integral ideal")
-        if not n.is_coprime(self._level):
-            raise ValueError("the ideal must be coprime to the level")
         return n
+
+    def _hall_divisor(self, q):
+        r"""
+        Return the largest divisor `\mathfrak Q` of the level that has the
+        same prime divisors as ``q``, after checking that ``q`` divides the
+        level. If ``q`` is ``None``, return the level.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: S = HilbertCuspForms(F, 12)
+            sage: S._hall_divisor(2), S._hall_divisor(6), S._hall_divisor(None)
+            (Fractional ideal (4), Fractional ideal (12), Fractional ideal (12))
+            sage: S._hall_divisor(1)
+            Fractional ideal (1)
+            sage: S._hall_divisor(5)
+            Traceback (most recent call last):
+            ...
+            ValueError: the ideal must divide the level
+        """
+        if q is None:
+            return self._level
+        q = self._check_index(q)
+        if not q.divides(self._level):
+            raise ValueError("the ideal must divide the level")
+        Q = self._field.ideal(1)
+        for P, _ in q.factor():
+            Q *= P ** self._level.valuation(P)
+        return TotallyRealFieldData(self._field).normalized_ideal(Q)
+
+    def _atkin_lehner_matrix(self, Q):
+        r"""
+        Return the matrix of `W_\mathfrak Q`, for a divisor `\mathfrak Q` of
+        the level that is coprime to its cofactor, as returned by
+        :meth:`_hall_divisor`.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: S = HilbertCuspForms(F, 5*w - 3)
+            sage: S._atkin_lehner_matrix(S.level())
+            [1]
+        """
+        key = ('W', Q)
+        if key not in self._hecke_matrices:
+            self._hecke_matrices[key] = self._back_end().atkin_lehner_matrix(Q)
+        return self._hecke_matrices[key]
 
     def hecke_matrix(self, n):
         r"""
@@ -1200,10 +1341,15 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
         own, so only basis-free data such as the characteristic polynomial can
         be compared with other sources.
 
+        At a prime `\mathfrak q` that divides the level, `T_\mathfrak q` is
+        the operator `U_\mathfrak q`, and `T_{\mathfrak q^e} = U_\mathfrak
+        q^e`. On a newform its eigenvalue is the coefficient `a(\mathfrak
+        q)`, as in the LMFDB (see
+        :meth:`~hilbert_modular_forms.quaternionic_forms.QuaternionicModularForms.hecke_matrix`).
+
         INPUT:
 
-        - ``n`` -- a nonzero integral ideal coprime to the level, or a
-          generator of it
+        - ``n`` -- a nonzero integral ideal, or a generator of it
 
         EXAMPLES::
 
@@ -1226,6 +1372,13 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             True
             sage: S.hecke_matrix(6) == T2 * S.hecke_matrix(3)
             True
+
+        At the level `(5w - 3)`, the eigenvalue of `U_{(5w - 3)}` is `-1`, as
+        for the LMFDB newform 2.2.5.1-31.2-a::
+
+            sage: S = HilbertCuspForms(F, 5*w - 3)
+            sage: S.hecke_matrix(5*w - 3), S.hecke_matrix((5*w - 3)^2)
+            ([-1], [1])
         """
         n = self._check_index(n)
         if n not in self._hecke_matrices:
@@ -1714,15 +1867,18 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
         level only by its norm. Each column agrees with exactly one newform,
         at one of the levels of its norm. Here the eigenvalues are compared
         at the primes of norm up to 19 that do not divide the level, which is
-        quick; all 427 values at the primes of norm up to 89 agree as well.
-        The eigenvalues of the form of norm 61 lie in `\ZZ[(1 + \sqrt 5)/2]`::
+        quick, and at the primes that divide the level, where they are the
+        eigenvalues of `U_P`. All 456 values of the table, at the primes of
+        norm up to 89, agree as well; 29 of them are at primes that divide
+        the level. The eigenvalues of the form of norm 61 lie in
+        `\ZZ[(1 + \sqrt 5)/2]`::
 
             sage: from hilbert_modular_forms.tests.known_values import DEMBELE_TABLE_3
             sage: E.<u> = NumberField(x^2 - x - 1)
             sage: def agrees(column, f):
             ....:     K = f.hecke_eigenvalue_field()
             ....:     values = [(F.ideal(F(p)), E(v.replace('w', 'u'))) for (p,), v in column.eigenvalues]
-            ....:     values = [(P, v) for P, v in values if P.norm() <= 19 and f.level().valuation(P) == 0]
+            ....:     values = [(P, v) for P, v in values if P.norm() <= 19 or f.level().valuation(P)]
             ....:     return any(all(phi(f.hecke_eigenvalue(P)) == v for P, v in values)
             ....:                for phi in ([E] if K is QQ else K.embeddings(E)))
             sage: for column in DEMBELE_TABLE_3:
@@ -1925,10 +2081,10 @@ class HilbertCuspFormsSubspace(_HilbertCuspFormsSpace):
         True
         sage: loads(dumps(V)) == V
         True
-        sage: V.hecke_matrix(3)
+        sage: V.hecke_matrix(a/3)
         Traceback (most recent call last):
         ...
-        ValueError: the ideal must be coprime to the level
+        ValueError: the ideal must be a nonzero integral ideal
     """
     def __init__(self, ambient, V, newform=None):
         r"""
@@ -2023,8 +2179,7 @@ class HilbertCuspFormsSubspace(_HilbertCuspFormsSpace):
 
         INPUT:
 
-        - ``n`` -- a nonzero integral ideal coprime to the level, or a
-          generator of it
+        - ``n`` -- a nonzero integral ideal, or a generator of it
 
         EXAMPLES::
 
@@ -2035,6 +2190,12 @@ class HilbertCuspFormsSubspace(_HilbertCuspFormsSpace):
             sage: T = S.old_subspace().hecke_matrix(F.ideal(2, a))
             sage: T.dimensions(), T.is_immutable()
             ((8, 8), True)
+
+        The operators `U_\mathfrak q` preserve the new and old subspaces::
+
+            sage: P = F.ideal(3, a + 1)
+            sage: S.old_subspace().hecke_matrix(P).dimensions()
+            (8, 8)
         """
         n = self._ambient._check_index(n)
         if n not in self._hecke_matrices:
@@ -2042,6 +2203,32 @@ class HilbertCuspFormsSubspace(_HilbertCuspFormsSpace):
             T.set_immutable()
             self._hecke_matrices[n] = T
         return self._hecke_matrices[n]
+
+    def _atkin_lehner_matrix(self, Q):
+        r"""
+        Return the matrix of `W_\mathfrak Q` on ``self``, in the echelon basis
+        of :meth:`free_module`, for a divisor `\mathfrak Q` of the level that
+        is coprime to its cofactor.
+
+        EXAMPLES:
+
+        At the level `(3)` over `\QQ(\sqrt{10})`, the new subspace has
+        dimension 10::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: S = HilbertCuspForms(F, 3)
+            sage: W = S.new_subspace()._atkin_lehner_matrix(S.level())
+            sage: W.dimensions()
+            (10, 10)
+        """
+        key = ('W', Q)
+        if key not in self._hecke_matrices:
+            T = self._ambient._atkin_lehner_matrix(Q).restrict(self._module)
+            T.set_immutable()
+            self._hecke_matrices[key] = T
+        return self._hecke_matrices[key]
 
     def newform(self):
         r"""
@@ -2169,12 +2356,16 @@ class HilbertNewform(SageObject):
         sage: f.coefficient(4), f.coefficient(6)
         (5, -6)
 
+    At the prime `(5w - 2)` of the level, the coefficient is the eigenvalue of
+    `U_{(5w - 2)}`, and the Atkin--Lehner sign is `+1`, as in the LMFDB. For
+    a prime `\mathfrak q` that divides the level exactly once, in weight 2
+    and with trivial central character, `a(\mathfrak q) = -w_\mathfrak q`::
+
+        sage: f.hecke_eigenvalue(5*w - 2), f.atkin_lehner_eigenvalue(5*w - 2)
+        (-1, 1)
+
     TESTS::
 
-        sage: f.hecke_eigenvalue(5*w - 2)
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: the eigenvalues at the primes that divide the level are not available yet
         sage: f.hecke_eigenvalue(4)
         Traceback (most recent call last):
         ...
@@ -2395,22 +2586,50 @@ class HilbertNewform(SageObject):
         A = self._operator.change_ring(K) - alpha
         return A.left_kernel().basis()[0]
 
+    def _eigenvalue(self, T):
+        r"""
+        Return the eigenvalue on ``self`` of the operator with matrix ``T`` on
+        the space of cusp forms.
+
+        The operator must commute with the Hecke operators `T_P` for the
+        primes `P` that do not divide the level. Then it preserves the
+        subspace of ``self`` and acts on it as an element of the Hecke
+        eigenvalue field, since this subspace has dimension 1 over that field.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: S = HilbertCuspForms(F, 3*w + 7)
+            sage: f, = S.newforms()
+            sage: f._eigenvalue(S.hecke_matrix(2)) == f.hecke_eigenvalue(2)
+            True
+        """
+        v = self._eigenvector()
+        u = v * _restrict(T, self._module).change_ring(v.base_ring())
+        i = next(i for i, c in enumerate(v) if c)
+        return u[i] / v[i]
+
     def coefficient(self, n):
         r"""
         Return the coefficient `a(\mathfrak n)` of ``self``: its eigenvalue
         for `T_\mathfrak n`.
 
+        At the primes `\mathfrak q` that divide the level, `T_{\mathfrak q^e}
+        = U_\mathfrak q^e`, so `a(\mathfrak q^e) = a(\mathfrak q)^e`.
+
         INPUT:
 
-        - ``n`` -- a nonzero integral ideal coprime to the level, or a
-          generator of it
+        - ``n`` -- a nonzero integral ideal, or a generator of it
 
         OUTPUT: an element of :meth:`hecke_eigenvalue_field`
 
         EXAMPLES:
 
         Over `\QQ(\sqrt 5)` at the level `(5w - 3)`, `a((4)) = a((2))^2 -
-        N((2)) = 9 - 4 = 5`::
+        N((2)) = 9 - 4 = 5`. The coefficient at the level is `a((5w - 3)) =
+        -1`, so `a((10w - 6)) = a((2)) a((5w - 3)) = 3`::
 
             sage: from hilbert_modular_forms import HilbertCuspForms
             sage: x = polygen(QQ, 'x')
@@ -2419,27 +2638,155 @@ class HilbertNewform(SageObject):
             sage: f.coefficient(4), f.coefficient(1)
             (5, 1)
             sage: f.coefficient(10*w - 6)
-            Traceback (most recent call last):
-            ...
-            NotImplementedError: only the coefficients at ideals coprime to the level are available so far
+            3
         """
-        n = self._space._field.ideal(n)
-        if n.is_integral() and not n.is_zero() and not n.is_coprime(self._space._level):
-            raise NotImplementedError("only the coefficients at ideals coprime "
-                                      "to the level are available so far")
         n = self._space._check_index(n)
         if n not in self._eigenvalues:
-            v = self._eigenvector()
-            T = _restrict(self._space.hecke_matrix(n), self._module)
-            u = v * T.change_ring(v.base_ring())
-            i = next(i for i, c in enumerate(v) if c)
-            self._eigenvalues[n] = u[i] / v[i]
+            self._eigenvalues[n] = self._eigenvalue(self._space.hecke_matrix(n))
         return self._eigenvalues[n]
+
+    def atkin_lehner_eigenvalue(self, q=None):
+        r"""
+        Return the eigenvalue of the Atkin--Lehner operator `W_\mathfrak q`
+        on ``self``.
+
+        INPUT:
+
+        - ``q`` -- (default: the level) an integral ideal that divides the
+          level, or a generator of it; only its prime divisors matter (see
+          :meth:`HilbertCuspFormsAmbient.atkin_lehner_operator`)
+
+        OUTPUT: an element of :meth:`hecke_eigenvalue_field`
+
+        The operator is normalized as in the LMFDB. For a newform with
+        trivial central character the eigenvalue is `\pm 1`, and at a prime
+        `\mathfrak q` that divides the level exactly once, `a(\mathfrak q) =
+        -N(\mathfrak q)^{(w-2)/2} w_\mathfrak q`, where `w` is the largest
+        entry of the weight. If the central character `\chi` is not trivial,
+        the square of the eigenvalue at `\mathfrak q` is `\chi(\mathfrak Q)`,
+        where `\mathfrak Q` is the part of the level at `\mathfrak q`.
+
+        EXAMPLES:
+
+        The newform 2.2.5.1-45.1-a of the LMFDB, at the level `(6w - 3) =
+        (2w - 1)(3)` over `\QQ(\sqrt 5)`. It is the base change of the
+        elliptic curve 15a, which over `\QQ(\sqrt 5)` has split
+        multiplicative reduction at both primes. So `a(\mathfrak q) = 1`, and
+        both signs are `-1`::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: f, = HilbertCuspForms(F, 6*w - 3).newforms()
+            sage: [(f.hecke_eigenvalue(q), f.atkin_lehner_eigenvalue(q)) for q in [2*w - 1, 3]]
+            [(1, -1), (1, -1)]
+            sage: f.atkin_lehner_eigenvalue()
+            1
+
+        In weight 4 at the level `(5w - 3)`, `a(\mathfrak q) = -31
+        w_\mathfrak q` for `\mathfrak q = (5w - 3)`::
+
+            sage: [(g.hecke_eigenvalue(5*w - 3), g.atkin_lehner_eigenvalue())
+            ....:  for g in HilbertCuspForms(F, 5*w - 3, 4).newforms()]
+            [(31, -1), (-31, 1)]
+
+        Over `\QQ(\sqrt{10})` at the prime `(3, a + 1)`, which is not
+        principal, the newforms with the nontrivial central character
+        `\chi` of the class group have `w_\mathfrak q^2 = \chi(\mathfrak q)
+        = -1`::
+
+            sage: L.<a> = NumberField(x^2 - 10)
+            sage: P = L.ideal(3, a + 1)
+            sage: [g.atkin_lehner_eigenvalue(P)^2 for g in HilbertCuspForms(L, 3).newforms()]
+            [-1, -1, 1, 1]
+
+        TESTS:
+
+        The Atkin--Lehner signs and the coefficients at the primes that
+        divide the level of the LMFDB newforms in the test data::
+
+            sage: from hilbert_modular_forms.tests.known_values import EIGENVALUES
+            sage: for e in EIGENVALUES:
+            ....:     if e.atkin_lehner:
+            ....:         N = F.ideal([F(g) for g in e.level])
+            ....:         g, = HilbertCuspForms(F, N).newforms()
+            ....:         signs = [(F.ideal([F(c) for c in p]), s) for p, s in e.atkin_lehner]
+            ....:         values = [(F.ideal([F(c) for c in p]), QQ(v)) for p, v in e.eigenvalues]
+            ....:         values = [(P, v) for P, v in values if N.valuation(P)]
+            ....:         print(e.label, all(g.atkin_lehner_eigenvalue(P) == s for P, s in signs),
+            ....:               all(g.hecke_eigenvalue(P) == v for P, v in values))
+            2.2.5.1-31.1-a True True
+            2.2.5.1-41.2-a True True
+            2.2.5.1-45.1-a True True
+
+        The elliptic curves of the LMFDB in the test data, over seven real
+        quadratic fields. For each curve `E` there is exactly one rational
+        newform with trivial central character whose eigenvalue at each prime
+        `P` of norm at most 20 not dividing the conductor is `N(P) + 1 -
+        \#E(\ZZ_F/P)`. At the bad primes, its coefficient and its sign are
+        those of the LMFDB (the first ``True``). The product of its signs is
+        the global root number of `E`, as computed by PARI (the second
+        ``True``): over a real quadratic field, the global root number is the
+        product of the local root numbers at the bad primes, because each of
+        the two real places gives `-1`::
+
+            sage: from hilbert_modular_forms.tests.known_values import FIELDS, LMFDB_ELLIPTIC_CURVES
+            sage: for curve in LMFDB_ELLIPTIC_CURVES:  # long time
+            ....:     data = FIELDS[curve.field]
+            ....:     K = NumberField(QQ['x'](data.polynomial), data.generator)
+            ....:     E = EllipticCurve(K, [K(c) for c in curve.ainvs])
+            ....:     N = K.ideal([K(g) for g in curve.conductor])
+            ....:     good = [P for P in K.primes_of_bounded_norm(20) if N.valuation(P) == 0]
+            ....:     bad = [(K.ideal([K(g) for g in p]), a, s) for p, a, s in curve.bad_primes]
+            ....:     forms = [g for g in HilbertCuspForms(K, N, trivial_central_character=True).newforms()
+            ....:              if g.dimension() == 1 and all(g.hecke_eigenvalue(P)
+            ....:                  == E.reduction(P).trace_of_frobenius() for P in good)]
+            ....:     print(curve.label, len(forms),
+            ....:           all(g.hecke_eigenvalue(P) == a and g.atkin_lehner_eigenvalue(P) == s
+            ....:               for g in forms for P, a, s in bad),
+            ....:           all(prod(g.atkin_lehner_eigenvalue(P) for P, _, _ in bad)
+            ....:               == E.pari_curve().ellrootno() for g in forms))
+            2.2.5.1-31.1-a1 1 True True
+            2.2.5.1-36.1-a1 1 True True
+            2.2.5.1-80.1-a1 1 True True
+            2.2.5.1-81.1-a1 1 True True
+            2.2.8.1-28.1-a1 1 True True
+            2.2.8.1-32.1-a1 1 True True
+            2.2.8.1-34.1-a1 1 True True
+            2.2.12.1-9.1-a1 1 True True
+            2.2.12.1-24.1-a1 1 True True
+            2.2.12.1-33.1-b1 1 True True
+            2.2.13.1-4.1-a1 1 True True
+            2.2.13.1-27.1-a1 1 True True
+            2.2.13.1-36.1-a1 1 True True
+            2.2.17.1-8.3-a1 1 True True
+            2.2.17.1-16.1-a1 1 True True
+            2.2.17.1-18.1-a1 1 True True
+            2.2.40.1-6.1-b1 1 True True
+            2.2.40.1-12.1-b1 1 True True
+            2.2.40.1-18.2-d1 1 True True
+            2.2.65.1-1.1-a1 1 True True
+            2.2.65.1-8.1-a1 1 True True
+            2.2.65.1-10.2-a1 1 True True
+
+        ::
+
+            sage: f.atkin_lehner_eigenvalue(2)
+            Traceback (most recent call last):
+            ...
+            ValueError: the ideal must divide the level
+        """
+        Q = self._space._hall_divisor(q)
+        key = ('W', Q)
+        if key not in self._eigenvalues:
+            self._eigenvalues[key] = self._eigenvalue(self._space._atkin_lehner_matrix(Q))
+        return self._eigenvalues[key]
 
     def hecke_eigenvalue(self, p):
         r"""
-        Return the eigenvalue of `T_P` on ``self``, for a prime `P` that does
-        not divide the level.
+        Return the eigenvalue of `T_P` on ``self``, for a prime `P`.
+
+        If `P` divides the level, this is the eigenvalue of `U_P`.
 
         INPUT:
 
@@ -2461,12 +2808,21 @@ class HilbertNewform(SageObject):
             sage: a in [2*f.hecke_eigenvalue_field().gen() - 2, -2*f.hecke_eigenvalue_field().gen()]
             True
 
+        At a prime that divides the level, the eigenvalue of `U_P` is 0 if
+        `P^2` divides the level. If `P` divides it once, the eigenvalue is
+        `\pm 1` in weight 2 when the central character is trivial. At the
+        level `(10) = (2)(2w - 1)^2`, of norm 100, both cases occur::
+
+            sage: f, g = HilbertCuspForms(F, 10).newforms()
+            sage: [(f.hecke_eigenvalue(q), g.hecke_eigenvalue(q)) for q in [2, 2*w - 1]]
+            [(-1, 1), (0, 0)]
+
         TESTS:
 
         The eigenvalues of the LMFDB newforms in the test data, at the primes
-        of the data of norm up to 31 that do not divide the level. The data
-        of the first three go up to norm 89, and the other values agree as
-        well, but the primes of large norm take longer::
+        of the data of norm up to 31. The data of the first three go up to
+        norm 89, and the other values agree as well, but the primes of large
+        norm take longer::
 
             sage: from hilbert_modular_forms.tests.known_values import EIGENVALUES
             sage: for e in EIGENVALUES:
@@ -2475,19 +2831,16 @@ class HilbertNewform(SageObject):
             ....:     N = F.ideal([F(g) for g in e.level])
             ....:     g, = HilbertCuspForms(F, N).newforms()
             ....:     values = [(F.ideal([F(c) for c in p]), QQ(v)) for p, v in e.eigenvalues]
-            ....:     values = [(P, v) for P, v in values if P.norm() <= 31 and N.valuation(P) == 0]
+            ....:     values = [(P, v) for P, v in values if P.norm() <= 31]
             ....:     print(e.label, len(values), all(g.hecke_eigenvalue(P) == v for P, v in values))
-            2.2.5.1-31.1-a 10 True
+            2.2.5.1-31.1-a 11 True
             2.2.5.1-41.2-a 11 True
-            2.2.5.1-45.1-a 9 True
+            2.2.5.1-45.1-a 11 True
             2.2.5.1-31.2-a 5 True
         """
         P = self._space._field.ideal(p)
         if not P.is_prime():
             raise ValueError(f"{P} is not a prime ideal")
-        if not P.is_coprime(self._space._level):
-            raise NotImplementedError("the eigenvalues at the primes that divide "
-                                      "the level are not available yet")
         return self.coefficient(P)
 
     def hecke_polynomial(self, n, var='x'):
@@ -2498,8 +2851,7 @@ class HilbertNewform(SageObject):
 
         INPUT:
 
-        - ``n`` -- a nonzero integral ideal coprime to the level, or a
-          generator of it
+        - ``n`` -- a nonzero integral ideal, or a generator of it
         - ``var`` -- (default: ``'x'``) the name of the variable
 
         EXAMPLES::
@@ -2568,8 +2920,9 @@ class HilbertHeckeOperator(SageObject):
     r"""
     A Hecke operator on a space of Hilbert cusp forms.
 
-    It is `T_\mathfrak n` for an ideal `\mathfrak n` coprime to the level,
-    or a sum or product of such operators and rational numbers.
+    It is `T_\mathfrak n` for a nonzero ideal `\mathfrak n`, an
+    Atkin--Lehner operator `W_\mathfrak q`, or a sum or product of such
+    operators and rational numbers.
 
     INPUT:
 
@@ -2579,8 +2932,12 @@ class HilbertHeckeOperator(SageObject):
       :meth:`HilbertCuspFormsAmbient.hecke_matrix`
     - ``index`` -- (default: ``None``) the ideal `\mathfrak n` if the
       operator is `T_\mathfrak n`, and ``None`` otherwise
+    - ``name`` -- (default: ``None``) the name of the operator, such as
+      ``'Atkin-Lehner operator W_(3)'``; by default the name is made from
+      ``index``
 
-    The usual way to get one is ``S.hecke_operator(n)``.
+    The usual way to get one is ``S.hecke_operator(n)`` or
+    ``S.atkin_lehner_operator(q)``.
 
     EXAMPLES:
 
@@ -2622,7 +2979,7 @@ class HilbertHeckeOperator(SageObject):
         sage: hash(T2) == hash(S.hecke_operator(2))
         True
     """
-    def __init__(self, space, matrix, index=None):
+    def __init__(self, space, matrix, index=None, name=None):
         r"""
         Initialize ``self``.
 
@@ -2638,9 +2995,13 @@ class HilbertHeckeOperator(SageObject):
         if not matrix.is_immutable():
             matrix = matrix.__copy__()
             matrix.set_immutable()
+        if name is None:
+            name = ("Hecke operator" if index is None
+                    else f"Hecke operator T_{index._repr_short()}")
         self._space = space
         self._matrix = matrix
         self._index = index
+        self._name = name
 
     def _repr_(self):
         r"""
@@ -2653,9 +3014,10 @@ class HilbertHeckeOperator(SageObject):
             sage: F.<a> = NumberField(x^2 - 10)
             sage: HilbertCuspForms(F, 1).hecke_operator(F.ideal(3, a + 1))
             Hecke operator T_(3, a + 1) on Hilbert cusp forms of weight 2 and level (1) over Number Field in a with defining polynomial x^2 - 10
+            sage: HilbertCuspForms(F, 3).atkin_lehner_operator(F.ideal(3, a + 1))
+            Atkin-Lehner operator W_(3, a + 1) on Hilbert cusp forms of weight 2 and level (3) over Number Field in a with defining polynomial x^2 - 10
         """
-        name = "" if self._index is None else f" T_{self._index._repr_short()}"
-        return f"Hecke operator{name} on {self._space}"
+        return f"{self._name} on {self._space}"
 
     def space(self):
         r"""
@@ -2869,8 +3231,10 @@ class HilbertHeckeOperator(SageObject):
         applies ``other`` first, then ``self``.
 
         The matrices act on the right on row vectors, so the matrix of the
-        product is the product of the matrices in the other order. Hecke
-        operators commute, so this matters only for the definition.
+        product is the product of the matrices in the other order. The
+        operators `T_\mathfrak n` commute with each other, but
+        `U_\mathfrak q = T_\mathfrak q` and `W_\mathfrak q` need not commute
+        on the old forms (see :meth:`HilbertCuspFormsAmbient.atkin_lehner_operator`).
 
         EXAMPLES::
 
