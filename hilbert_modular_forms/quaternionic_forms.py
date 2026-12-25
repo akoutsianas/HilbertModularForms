@@ -935,8 +935,8 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             sage: M.central_operator(F.ideal(3)) == 1
             True
 
-        In parallel weight 4, the square of `S_{(3, w)}` is `S_{(3)}`, which
-        is `N((3))^2 = 81`::
+        In parallel weight 4, the square of `(3, w)` is a principal ideal of
+        norm 9, so `S_{(3, w)}^2` is `9^2 = 81`, as is `S_{(3)}`::
 
             sage: M = QuaternionicModularForms(QuaternionAlgebra(F, -1, -1), 1, 4)
             sage: S = M.central_operator(F.ideal(3, w))
@@ -955,8 +955,9 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
         Return the matrix of the Hecke operator `T_\mathfrak n`, for an
         ideal `\mathfrak n` coprime to the level and to the discriminant.
 
-        The matrix has rational entries, like the Hecke matrices of Sage's
-        modular forms, and it acts on the right on the vectors of values of
+        In parallel weight 2 the matrix has rational entries, like the Hecke
+        matrices of Sage's modular forms; in general its entries lie in
+        :meth:`base_ring`. It acts on the right on the vectors of values of
         the forms. For a prime `P` it comes from the neighbours of the classes of right
         ideals; for prime powers it follows from `T_{P^{e+1}} = T_P T_{P^e} -
         N(P) S_P T_{P^{e-1}}`, where `S_P` is the central operator, and
@@ -984,7 +985,7 @@ class QuaternionicModularForms(UniqueRepresentation, SageObject):
             sage: M.hecke_matrix(1) == 1
             True
 
-        The columns add up to `\sigma(\mathfrak n) = \sum_{\mathfrak d \mid
+        In parallel weight 2 the columns add up to `\sigma(\mathfrak n) = \sum_{\mathfrak d \mid
         \mathfrak n} N(\mathfrak d)`, the eigenvalue of the constant
         function::
 

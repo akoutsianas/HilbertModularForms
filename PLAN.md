@@ -85,14 +85,15 @@ Answers of 23 December 2026 to the questions that came with the plan:
   data said.
 - **Speed of the Hecke operators at large primes (Phase 4).** Most of the
   time of T_P goes into the elements of reduced norm ν in the maximal order,
-  where P = (ν). PARI's `qfminim` finds all vectors with Tr(nrd(x)/ν) ≤ n,
-  and their number grows like N(P)^2: at N(P) = 89 it returns 332,760
-  vectors, of which 5,400 have norm ν, and converting them to a Sage matrix
-  takes 1 s of the 2 s. Selecting them inside PARI halves the time; finding
-  one generator of each of the N(P) + 1 ideals of norm P would avoid the
-  large search. Also, Sage's `is_coprime` and `is_integral` for ideals cost
-  about 1 ms each. For Phase 8. The doctests therefore compare eigenvalues
-  at primes of small norm.
+  where P = (ν). The vectors with Tr(nrd(x)/ν) ≤ n number about N(P)^2,
+  while only about N(P) have norm ν. Keeping all of them overflowed PARI's
+  1 GB stack at N(P) = 401 over Q(√5), so since the review after Phase 5
+  PARI's `forqfvec` visits them one at a time: N(P) = 199 takes 3 s (9 s
+  before) and N(P) = 401 takes 26 s. The time still grows at least like
+  N(P)^2; finding one generator of each of the N(P) + 1 ideals of norm P
+  would avoid the large search. Also, Sage's `is_coprime` and `is_integral`
+  for ideals cost about 1 ms each. For Phase 8. The doctests therefore
+  compare eigenvalues at primes of small norm.
 - **The weight without a splitting field (Phase 5).** When k_i is even,
   Sym^{k_i−2} ⊗ det^{−(k_i−2)/2} is the space of harmonic polynomials of
   degree (k_i − 2)/2 on the trace zero quaternions, with B^× acting by

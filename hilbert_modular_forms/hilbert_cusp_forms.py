@@ -143,6 +143,7 @@ from sage.misc.misc_c import prod
 from sage.modules.free_module import VectorSpace
 from sage.rings.integer_ring import ZZ
 from sage.rings.number_field.number_field import NumberField
+from sage.rings.qqbar import AA, QQbar
 from sage.rings.rational_field import QQ
 from sage.structure.sage_object import SageObject
 from sage.structure.unique_representation import UniqueRepresentation
@@ -1205,8 +1206,10 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             sage: T2.is_immutable()
             True
 
-        As for elliptic modular forms, `T_{(4)} = T_{(2)}^2 - N((2))`, and
-        `T_{(6)} = T_{(2)} T_{(3)}`::
+        As for elliptic modular forms, `T_{(4)} = T_{(2)}^2 - N((2))` in
+        parallel weight 2 (in other weights `N((2))` becomes `N((2))^{w-1}`,
+        with `w` the largest entry of the weight), and `T_{(6)} = T_{(2)}
+        T_{(3)}`::
 
             sage: S.hecke_matrix(4) == T2^2 - 4
             True
@@ -2129,9 +2132,11 @@ class HilbertNewform(SageObject):
         sage: [f.hecke_eigenvalue(p) for p in [2, 2*w - 1, 3, 3*w - 2, 3*w - 1]]
         [-3, -2, 2, 4, -4]
 
-    As for elliptic curves, the coefficients satisfy `a(P^2) = a(P)^2 -
-    N(P)` and `a(\mathfrak m\mathfrak n) = a(\mathfrak m) a(\mathfrak n)` for
-    coprime ideals::
+    In parallel weight 2, as for elliptic curves, the coefficients satisfy
+    `a(P^2) = a(P)^2 - N(P)` and `a(\mathfrak m\mathfrak n) = a(\mathfrak m)
+    a(\mathfrak n)` for coprime ideals. In general `N(P)` becomes
+    `\chi(P) N(P)^{w-1}`, where `w` is the largest entry of the weight and
+    `\chi` the central character::
 
         sage: f.coefficient(4), f.coefficient(6)
         (5, -6)
@@ -2658,6 +2663,10 @@ class HilbertHeckeOperator(SageObject):
         Return the eigenvalues of ``self``, with multiplicity, as algebraic
         numbers.
 
+        In a non-parallel weight the entries of the matrix lie in the field
+        of :meth:`HilbertCuspFormsAmbient.base_ring`, and they are read as
+        real numbers through the embedding of the weight.
+
         EXAMPLES::
 
             sage: from hilbert_modular_forms import HilbertCuspForms
@@ -2667,8 +2676,28 @@ class HilbertHeckeOperator(SageObject):
             [-3]
             sage: sorted(HilbertCuspForms(F, 3*w + 7).hecke_operator(2).eigenvalues())
             [-3.236067977499790?, 1.236067977499790?]
+
+        In weight `(4, 2)` the entries lie in `F` and are read with `w =
+        (1 - \sqrt 5)/2`; the eigenvalues at `(2)` satisfy `x^2 - 8x - 16w -
+        32`::
+
+            sage: S = HilbertCuspForms(F, 5*w - 3, [4, 2])
+            sage: T = S.hecke_operator(2); T.charpoly()
+            x^2 - 8*x - 16*w - 32
+            sage: sorted(T.eigenvalues())
+            [-2.173447673707269?, 10.173447673707268?]
         """
-        return self._matrix.eigenvalues()
+        M = self._matrix
+        K = M.base_ring()
+        if K is QQ:
+            return M.eigenvalues()
+        forms = self._space.ambient().quaternionic_modular_forms()
+        phi = forms.weight_representation().complex_embedding()
+        # the real embedding of K into the algebraic numbers that agrees with phi
+        value = phi(K.gen())
+        psi = min(K.embeddings(AA), key=lambda h: abs(h(K.gen()) - value))
+        f = M.charpoly().map_coefficients(psi)
+        return [a for a, e in f.roots(QQbar) for _ in range(e)]
 
     def _check_space(self, other):
         r"""

@@ -147,7 +147,8 @@ to the code need no new install.
 - `hilbert_modular_forms/field.py`: `TotallyRealFieldData`, the arithmetic of
   a totally real field.
 - `hilbert_modular_forms/enumeration.py`: `short_vectors`, the short vectors
-  of a positive definite quadratic form (with PARI's `qfminim`).
+  of a positive definite quadratic form, and `vectors_with_values`, those of
+  an exact norm (with PARI's `qfminim` and `forqfvec`).
 - `hilbert_modular_forms/quaternion.py`: `definite_quaternion_algebra`,
   `maximal_order`, and the orders and ideals `QuaternionOrderNF` and
   `QuaternionIdealNF` (lattices of rank 4n).

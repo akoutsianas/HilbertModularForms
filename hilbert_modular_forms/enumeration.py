@@ -7,6 +7,8 @@ real field `F` is a lattice, and the quadratic form
 `\ZZ`-lattice. Its units, the isomorphisms between ideals and its theta series
 are all found among its vectors of small norm. This module finds these
 vectors with PARI's ``qfminim``, which implements the Fincke--Pohst algorithm.
+When only the vectors of one exact reduced norm are wanted, as for the Hecke
+operators, they are picked out one at a time with PARI's ``forqfvec``.
 
 EXAMPLES:
 
@@ -181,3 +183,75 @@ def short_vector_matrix(gram, bound):
     V = matrix(ZZ, V)
     norms = vector(ZZ, [1] * d) * V.elementwise_product(Gint * V)
     return V, [norm / den for norm in norms]
+
+def vectors_with_values(grams, values):
+    r"""
+    Return the integer vectors `x`, up to sign, with `x G_s x^T = t_s` for
+    all `s`, where the `G_s` are the matrices ``grams`` and the `t_s` the
+    numbers ``values``.
+
+    The first form must be positive definite, and it bounds the search.
+    PARI's ``forqfvec`` visits its short vectors one at a time, and only
+    those that satisfy all the conditions are kept. So the memory needed
+    grows with the number of solutions, not with the number of short vectors,
+    which can be many millions.
+
+    INPUT:
+
+    - ``grams`` -- a nonempty list of symmetric matrices of the same size with
+      rational entries; the first one positive definite
+    - ``values`` -- a list of rational numbers, one for each matrix
+
+    OUTPUT:
+
+    A list of tuples of integers, each with a positive first nonzero entry.
+
+    EXAMPLES:
+
+    The vectors with `x^2 + y^2 = 5` are `(1, \pm 2)` and `(2, \pm 1)`, up to
+    sign; asking also for `x^2 - y^2 = 3` leaves `(2, \pm 1)`::
+
+        sage: from hilbert_modular_forms.enumeration import vectors_with_values
+        sage: A = matrix(QQ, [[1, 0], [0, 1]])
+        sage: B = matrix(QQ, [[1, 0], [0, -1]])
+        sage: sorted(vectors_with_values([A], [5]))
+        [(1, -2), (1, 2), (2, -1), (2, 1)]
+        sage: sorted(vectors_with_values([A, B], [5, 3]))
+        [(2, -1), (2, 1)]
+        sage: vectors_with_values([A], [7]), vectors_with_values([A], [-1])
+        ([], [])
+
+    The conditions may have rational entries::
+
+        sage: sorted(vectors_with_values([A/2, B/3], [5/2, 1]))
+        [(2, -1), (2, 1)]
+
+    TESTS::
+
+        sage: vectors_with_values([matrix(QQ, [[1, 2], [3, 4]])], [1])
+        Traceback (most recent call last):
+        ...
+        ValueError: the Gram matrices must be symmetric
+    """
+    forms, targets = [], []
+    for G, value in zip(grams, values):
+        G = matrix(QQ, G)
+        if G != G.transpose():
+            raise ValueError("the Gram matrices must be symmetric")
+        den = G.denominator()
+        forms.append(pari((den * G).change_ring(ZZ)))
+        targets.append(den * QQ(value))
+    bound = targets[0].floor()
+    if bound <= 0:
+        return []
+    walk = pari("(G, b, T, H, S) -> my(L = List()); "
+                "forqfvec(v, G, b, if(v~*G*v == T && "
+                "sum(s = 1, #H, v~*H[s]*v != S[s]) == 0, listput(L, v))); "
+                "Vec(L)")
+    result = []
+    for column in walk(forms[0], bound, targets[0], forms[1:], targets[1:]):
+        v = tuple(int(c) for c in column)
+        if next(c for c in v if c) < 0:
+            v = tuple(-c for c in v)
+        result.append(v)
+    return result

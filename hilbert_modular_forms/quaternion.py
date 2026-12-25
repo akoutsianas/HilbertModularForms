@@ -77,7 +77,7 @@ from sage.rings.rational_field import QQ
 from sage.structure.sage_object import SageObject
 from sage.structure.unique_representation import UniqueRepresentation
 
-from hilbert_modular_forms.enumeration import short_vector_matrix, short_vectors
+from hilbert_modular_forms.enumeration import short_vectors, vectors_with_values
 from hilbert_modular_forms.field import TotallyRealFieldData
 
 
@@ -1394,7 +1394,9 @@ class QuaternionLatticeNF(SageObject):
         Such `x` have `\mathrm{Tr}_{F/\QQ}(\mathrm{nrd}(x)\,g^s/\nu) =
         \mathrm{Tr}_{F/\QQ}(g^s)` for `s = 0, \ldots, n - 1`, where `g`
         generates `F`, and these conditions characterize them. The first one
-        bounds the search; the others are checked for all vectors at once.
+        bounds the search, and the vectors found are checked one at a time
+        (:func:`~hilbert_modular_forms.enumeration.vectors_with_values`), so
+        the memory needed grows only with the number of solutions.
 
         INPUT:
 
@@ -1421,24 +1423,9 @@ class QuaternionLatticeNF(SageObject):
         """
         nu = self._check_nu(nu)
         C = self._coordinates
-        n = C.n
         g = C.field.gen()
-        V, values = short_vector_matrix(self._gram_matrix(nu), n)
-        V = V.matrix_from_columns([m for m, t in enumerate(values) if t == n])
-        for s in range(1, n):
-            if V.ncols() == 0:
-                break
-            G = self._gram_matrix(nu / g ** s)
-            values = [sum(r) for r in V.change_ring(QQ).elementwise_product(G * V).columns()]
-            trace = (g ** s).trace()
-            V = V.matrix_from_columns([m for m, t in enumerate(values) if t == trace])
-        result = []
-        for column in V.columns():
-            v = tuple(int(c) for c in column)
-            if next(c for c in v if c) < 0:
-                v = tuple(-c for c in v)
-            result.append(v)
-        return result
+        grams = [self._gram_matrix(nu / g ** s) for s in range(C.n)]
+        return vectors_with_values(grams, [(g ** s).trace() for s in range(C.n)])
 
     def _elements_of_value(self, value, nu=1, limit=None):
         r"""
