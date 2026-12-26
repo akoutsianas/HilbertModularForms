@@ -8,7 +8,7 @@ definite (Brandt matrix) method of Dembélé, Dembélé–Donnelly and Dembélé
 and, over fields of odd degree, the method of Shimura curves of
 Greenberg–Voight: the methods behind Magma's `HilbertCuspForms`.
 
-**Status:** Phases 0 to 9 of the plan are done: the package skeleton, the
+**Status:** Phases 0 to 10 of the plan are done: the package skeleton, the
 test data, the arithmetic of totally real fields (class groups and narrow
 class groups, totally positive units and generators, ζ_F(−1) and Eichler's
 mass formula), quaternion algebras over them (maximal and Eichler orders,
@@ -26,7 +26,9 @@ session. Phase 9 added the method of Shimura curves: the fundamental domain
 and a presentation of the unit group of a quaternion algebra that is split
 at one real place, the homology of its Shimura curves with Hecke and
 Atkin–Lehner operators, and with it all the forms of parallel weight 2 over
-fields of odd degree and narrow class number 1. See `PLAN.md` for the plan
+fields of odd degree and narrow class number 1. Phase 10 removed the
+condition on the narrow class number: when it is h⁺ > 1, the Shimura curve
+has h⁺ pieces, one for each narrow ideal class. See `PLAN.md` for the plan
 and what comes next.
 
 ## Example: Hilbert cusp forms
@@ -121,10 +123,10 @@ the newform is the local root number of E. The curve y² = x³ + x² − 36x −
 The package was compared in this way with all the elliptic curves of the
 LMFDB of small conductor over seven real quadratic fields: 532 isogeny classes
 at 295 levels, with all 991 values a(P) and all 991 signs at the bad primes in
-agreement (see `PLAN.md`). Over the seven cubic fields of narrow class number
-1 among those of discriminant less than 400, with the forms from Shimura
-curves, there were 966 isogeny classes at 473 levels, with all 1719 values and
-signs at the bad primes in agreement.
+agreement (see `PLAN.md`). Over the nine cubic fields of discriminant less
+than 400, with all the forms of each level from Shimura curves, there were
+1352 isogeny classes at 591 levels, with all 2435 values and signs at the bad
+primes in agreement.
 
 ## Example: fields of odd degree
 
@@ -132,9 +134,9 @@ Over a field of odd degree there is no quaternion algebra that is ramified
 only at the real places, so the definite method does not give all the forms
 of a level. There is an algebra that is split at one real place and
 ramified at the others, and the forms come from the homology of its Shimura
-curves (Greenberg–Voight). So far this needs parallel weight 2 and a field
-of narrow class number 1. Over the cubic field of discriminant 1101, the
-level 1 has one form, with the eigenvalues of Greenberg–Voight's Table 7.2:
+curves (Greenberg–Voight). So far this needs parallel weight 2. Over the
+cubic field of discriminant 1101, the level 1 has one form, with the
+eigenvalues of Greenberg–Voight's Table 7.2:
 
     sage: L.<v> = NumberField(x^3 - x^2 - 9*x + 12)
     sage: S = HilbertCuspForms(L, 1)
@@ -142,6 +144,23 @@ level 1 has one form, with the eigenvalues of Greenberg–Voight's Table 7.2:
     1
     sage: [S.hecke_matrix(p)[0, 0] for p in [v - 2, v - 3, v - 1, v^2 + v - 7]]
     [0, -3, -1, -3]
+
+When the narrow class number h⁺ of the field is larger than 1, the Shimura
+curve has h⁺ pieces, one for each narrow ideal class, and the Hecke
+operators move from one piece to another (Voight, ANTS IX). The cubic field
+of discriminant 2057 has class number 1 and narrow class number 2. At level
+1 it has two forms, as in Voight's Table 1; the second is the twist of the
+first by the character of the narrow class group, so their eigenvalues
+differ in sign at the prime u + 2 of norm 3, which has no totally positive
+generator:
+
+    sage: M.<u> = NumberField(x^3 - 11*x - 11)
+    sage: S = HilbertCuspForms(M, 1)
+    sage: S.dimension()
+    2
+    sage: f, g = S.newforms()
+    sage: [(h.hecke_eigenvalue(u + 2), h.hecke_eigenvalue(u + 3)) for h in [f, g]]
+    [(2, 1), (-2, 1)]
 
 The elliptic curves over a cubic field are modular. The curve
 3.3.49.1-27.1-a2 of the LMFDB has conductor (3) and split multiplicative
@@ -309,6 +328,15 @@ the same way.
   forms are computed, with their Hecke operators.
 - `hilbert_modular_forms/weight.py`: `WeightRepresentation`, the
   representation of the quaternion units that carries the weight.
+- `hilbert_modular_forms/fuchsian_group.py`: `ArithmeticFuchsianGroup`, the
+  group of units of reduced norm 1 of a maximal order in a quaternion
+  algebra that is split at one real place (`indefinite_quaternion_algebra`
+  in `quaternion.py`), with its fundamental domain, presentation and word
+  problem.
+- `hilbert_modular_forms/shimura_curve.py`: `ShimuraCurveHomology`, the
+  homology of a Shimura curve with its Hecke and Atkin–Lehner operators,
+  and `ShimuraCurveComponent`, one of its pieces when the narrow class
+  number is larger than 1.
 - `hilbert_modular_forms/hilbert_cusp_forms.py`: `HilbertCuspForms`, the
   spaces of Hilbert cusp forms, their subspaces `HilbertCuspFormsSubspace`
   (for example the new and old subspaces), the newforms `HilbertNewform`, and
@@ -330,5 +358,9 @@ the same way.
   quaternion orders*, arXiv:0808.3833.
 - M. Greenberg and J. Voight, *Computing systems of Hecke eigenvalues
   associated to Hilbert modular forms*, Math. Comp. 80 (2011), arXiv:0904.3908.
+- J. Voight, *Computing fundamental domains for Fuchsian groups*, J. Théor.
+  Nombres Bordeaux 21 (2009), arXiv:0802.0196.
+- J. Voight, *Computing automorphic forms on Shimura curves over fields with
+  arbitrary class number*, ANTS IX (2010), arXiv:1004.5340.
 - S. Donnelly and J. Voight, *A database of Hilbert modular forms*,
   arXiv:1605.02637.

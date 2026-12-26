@@ -3,9 +3,11 @@
 This plan was approved on 23 December 2026. The research behind it is in
 [RESEARCH.md](RESEARCH.md).
 
-**Status:** Phases 0 to 9 are done. Odd weights, left out of Phase 5, and
-Shimura curves over fields of narrow class number greater than 1, left out of
-Phase 9, are still open (see "Backlog").
+**Status:** Phases 0 to 10 are done. On 26 December 2026 the user chose two
+items of the backlog as the next phases: Shimura curves over fields of narrow
+class number greater than 1 (Phase 10, done on 26 December 2026) and higher
+weight on Shimura curves (Phase 11, next). Odd weights, left out of Phase 5,
+are still open (see "Backlog").
 
 ## Decisions
 
@@ -277,7 +279,7 @@ Answers of 23 December 2026 to the questions that came with the plan:
   1/42 over 3.3.49.1 (the (2, 3, 7) triangle group) and 1/3 over Q with
   D = 6. When F has narrow class number 1, Γ is the group O^×_+/Z_F^× of
   Greenberg–Voight; otherwise it can be smaller (see the field of
-  discriminant 2057 below).
+  discriminant 2057 below, and Phase 10).
 - **The fundamental domain (Phase 9).** Voight's algorithm (J. Théor. Nombres
   Bordeaux 21 (2009)): the exterior domain of more and more elements, until
   its area is the coarea. The elements come from short-vector searches in
@@ -342,9 +344,10 @@ Answers of 23 December 2026 to the questions that came with the plan:
   (2; 2⁶, 3⁴) and its coarea 23/3, twice Voight's 23/6 for (1; 2⁵, 3²): each
   point of order 3 gives two points, and so do three of the five points of
   order 2. The forms over such a field come from one Shimura curve for each
-  narrow class (Voight, ANTS IX), which Phase 9 does not do. So
-  `HilbertCuspForms` raises an error when such a field needs a Shimura curve,
-  and the test of the plan checks only the group. This is in the backlog.
+  narrow class (Voight, ANTS IX), which Phase 9 did not do. So in Phase 9
+  `HilbertCuspForms` raised an error when such a field needed a Shimura
+  curve, and the test of the plan checked only the group. Phase 10 computes
+  these forms (see "The pieces of the Shimura curve (Phase 10)").
 - **Comparison with the LMFDB over cubic fields, again (Phase 9).** Seven
   of the nine cubic fields of Phase 7 have narrow class number 1: 3.3.49.1,
   3.3.81.1, 3.3.148.1 and 3.3.169.1 (conductors of norm up to 300), and
@@ -379,6 +382,76 @@ Answers of 23 December 2026 to the questions that came with the plan:
     3(5w − 3) and 2(3w + 7), of norms 124, 279 and 244, the forms new at 2
     or 3 agree with the new subspace of the whole space from the definite
     method (dimensions 1, 3 and 2, T_P up to norm 30, and W_q).
+- **The pieces of the Shimura curve (Phase 10).** When F has narrow class
+  number h^+ > 1, the Shimura curve X_0^D(N) has one piece Γ(1)_b\H for each
+  narrow ideal class [b] (Voight, ANTS IX). The code takes b = (1) for the
+  trivial class, and otherwise a prime b of smallest norm whose rational
+  prime divides neither N(N) nor N(D). Then the right ideal J_b of reduced
+  norm b and its left order O_b agree with O at the primes of N and D, so
+  the local splitting of O at N serves every piece. Each piece uses the
+  group O_b^1/{±1}, with its own fundamental domain, and keeps the part of
+  its homology that is fixed by conjugation by the elements of O_b whose
+  reduced norm is a totally positive unit. With rational coefficients this
+  is the homology of Γ(1)_b = O_{b,+}^×/Z_F^×, which contains O_b^1/{±1}
+  with index h^+/h. Example: over the cubic field of discriminant 2057
+  (h = 1, h^+ = 2), each of the two groups O_b^1/{±1} has genus 2 (homology
+  of dimension 4), and the fixed part has dimension 2, as for Voight's group
+  of signature (1; 2⁵, 3²).
+- **Operators between the pieces (Phase 10).** T_p sends the piece of [b]
+  to the piece of [b'] = [bp]. Its representatives are elements λ_a of
+  J_b J_{b'}^{-1} whose reduced norm is one totally positive generator t of
+  b p b'^{-1}, one for each point a of P^1(Z_F/p). A search in this lattice
+  finds one of them, and the others come from it by the generators of the
+  group of the first piece. A symbol (x, γ) goes to Σ_a (λ_a^ι x, δ_a(γ)),
+  with δ_a(γ) = λ̄_{γa} γ λ_a / t in the group of the second piece: the
+  transfer of Phase 9, now from one piece to another. U_p, W_Q, W_∞ and
+  the operator S_a of an ideal a, which sends [b] to [a²b], need a single
+  element. Over 2057 the prime (w + 2) of norm 3 has no totally positive
+  generator, so T_(w+2) swaps the two pieces.
+- **Central characters (Phase 10).** As in the definite method, the whole
+  homology gives the forms with all central characters, and the forms with
+  trivial central character are the ones that every S_a fixes; this matters
+  only when the class number h is not 1. The Hecke recursion is
+  T_{p^{e+1}} = T_p T_{p^e} − N(p) S_p T_{p^{e−1}}. Example: over Q(√10)
+  (h = h^+ = 2) at the level P_2 P_3, the forms that are new at P_3 have
+  dimension 4, and 2 of them have trivial central character.
+- **W_∞ and the split place (Phase 10).** Our algebra is split at the first
+  real place. Over 2057 no unit has the signs (−, +, +), so W_∞ swaps the
+  two pieces; in Voight's algebra, which is split at the third place, it
+  keeps each piece. The +1 part has dimension 2 in both cases.
+- **The published tables (Phase 10).** Voight's Table 1 (2057, level 1)
+  gives the prime of norm 9 as 2w + 7, which has norm 123; the only prime of
+  norm 9 is (w² − 2w − 7), and with it all 14 rows agree with the package.
+  In Example 9.4 of Dembélé–Voight (257, level (w)² of norm 9) all the
+  primes of norm 7 to 61 agree. At the prime (w) of norm 3, which divides
+  the level, the table gives −1 for both forms: this is the Atkin–Lehner
+  sign, and the eigenvalue of U_(w) is 0, since the elliptic curves E_f and
+  E_g of the paper have additive reduction (type I_4^*) at (w).
+- **Checks of the pieces (Phase 10).**
+  - In even degree, against the definite method, with one prime p in
+    `new_at` (so the algebra is ramified at p and at one real place): the
+    dimensions with all central characters and with trivial central
+    character, and T_n at the primes and prime powers of norm up to 49
+    (P² and P³ included, where S_P enters the recursion). Q(√3) (h = 1,
+    h^+ = 2) at 5 levels; Q(√10) (h = h^+ = 2) at 7 levels, for example
+    18 forms, 4 of them with trivial central character, at the level
+    P_3 P_5 new at P_5; Q(√65) (h = h^+ = 2) at 4 levels, with 10 forms at
+    (5, w + 2) (newforms of dimension 2, 2 and 6; 4 forms with trivial
+    central character), as Voight found; Q(√34) (h = 2, h^+ = 4, so four
+    pieces) at 3 levels, for example 8 forms, 4 with trivial central
+    character, at the prime level P_3 above 3. Everything agrees.
+  - The LMFDB curves over the two cubic fields of narrow class number 2,
+    3.3.229.1 (conductors of norm up to 300; the file has none above 256)
+    and 3.3.257.1 (up to 100): 386 isogeny classes at 118 levels, with no
+    level skipped (among them the 56 classes at 17 levels that Phase 7
+    skipped). Each class agreed with exactly one rational newform, and all
+    716 values a(P) and 716 signs at the bad primes agreed. The run over
+    3.3.229.1 took about 44 minutes. So the nine cubic fields of Phase 7
+    have now been compared with all the forms of each level: 1352 isogeny
+    classes at 591 levels.
+  - Over Q with D = 6 at level 25, the general operators between pieces
+    give the same T_7, U_5 and W_25 as the code of Phase 9, and all the
+    doctests of Phase 9 give the same results.
 
 ## What the research found
 
@@ -643,14 +716,29 @@ X^D(1), D = disc(B).
 *Example:* over the cubic field of discriminant 1101, the coarea is 13/3
 (in units of 2π) and the signature (1; 2², 3⁵), as in Greenberg–Voight.
 
-**`ShimuraCurveHomology(B, N)`** (*Phase 9*) represents H_1(Γ_0(N), Q) =
-H_1(Γ, Q[P^1(Z_F/N)]), for N coprime to D. By Jacquet–Langlands and
-Eichler–Shimura, its +1 part for complex conjugation W_∞ is S_2(DN)^{D-new}
-when F has narrow class number 1.
-- `dimension()`, `plus_dimension()`
+**`ShimuraCurveHomology(B, N)`** (*Phases 9 and 10*) represents the first
+homology of the Shimura curve X_0^D(N), for N coprime to D: the sum over the
+narrow ideal classes [b] of F of H_1(Γ(1)_b, Q[P^1(Z_F/N)]), one piece for
+each class (only one piece when F has narrow class number 1). By
+Jacquet–Langlands and Eichler–Shimura, its +1 part for complex conjugation
+W_∞ is S_2(DN)^{D-new}, with all central characters.
+- `dimension()`, `plus_dimension()`, `components()` (*Phase 10*)
 - `hecke_matrix(p)`: T_p for p ∤ DN, U_p for p | DN
 - `atkin_lehner_matrix(p)`, `star_involution_matrix()` (W_∞)
-- `hecke_matrix_plus(p)`, `atkin_lehner_matrix_plus(p)`: on the +1 part
+- `central_operator(a)`: the operator S_a of an ideal a (*Phase 10*)
+- `hecke_matrix_plus(p)`, `atkin_lehner_matrix_plus(p)`,
+  `central_operator_plus(a)`: on the +1 part
+
+**`ShimuraCurveComponent`** (*Phase 10*) represents one piece Γ(1)_b\H of
+the Shimura curve, for a narrow ideal class [b]: `narrow_class_ideal()` (b),
+`ideal()` (a right ideal J_b of O of reduced norm b), `order()` (the left
+order O_b of J_b), `group()` (the `ArithmeticFuchsianGroup` of O_b) and
+`dimension()` (of H_1(Γ(1)_b, Q[P^1(Z_F/N)])).
+
+*Example:* over the cubic field of discriminant 2057 (narrow class number
+2) at level 1, there are two pieces of genus 1, each with homology of
+dimension 2; the +1 part has dimension 2, and T_P swaps the two pieces at
+the prime P = (w + 2) of norm 3.
 
 *Example:* over Q with D = 6 and N = 5, the +1 part has dimension 1 and
 T_7 = −4, as for the curve 30a.
@@ -669,8 +757,7 @@ primes p ‖ N whose number has the parity of [F:Q], it gives the forms that
 are new at the primes of D, from the definite algebra ramified at D
 (*Phase 7*). When the number of these primes and [F:Q] have different
 parities, or over a field of odd degree without `new_at`, the forms come from
-a Shimura curve (*Phase 9*); so far this needs parallel weight 2 and narrow
-class number 1.
+a Shimura curve (*Phases 9 and 10*); so far this needs parallel weight 2.
 
 **`HilbertCuspFormsAmbient`** represents S_k(N): the Hilbert cusp forms of
 weight k for Γ_0(N) with trivial nebentypus, and all central characters
@@ -690,9 +777,11 @@ It talks to the engine only through a small "back end" interface: the back
 end gives `dimension()` and `hecke_matrix(n)` in a fixed basis. The definite
 back end takes the cuspidal subspace of `QuaternionicModularForms`. The
 Shimura-curve back end of Phase 9 takes the +1 part of the homology of
-`ShimuraCurveHomology`; nothing the user sees changed, except that more
-spaces are available. The ambient space has `quaternionic_modular_forms()`
-or `shimura_curve_homology()`, whichever its back end uses.
+`ShimuraCurveHomology` (and, with `trivial_central_character=True`, the part
+of it that the operators S_a fix, since Phase 10); nothing the user sees
+changed, except that more spaces are available. The ambient space has
+`quaternionic_modular_forms()` or `shimura_curve_homology()`, whichever its
+back end uses.
 
 **`HilbertCuspFormsSubspace`** represents a Hecke-stable subspace: the new part,
 the old part, or one irreducible piece.
@@ -860,7 +949,7 @@ commit message, and the user makes the commit.
     of seven benchmarks are the same as before Phase 8.
 - **Phase 9, Shimura curves:** full spaces in odd degree. *Done* for
   parallel weight 2 and narrow class number 1 (see "Findings during the
-  work").
+  work"); Phase 10 removed the condition on the narrow class number.
   - *Tests:* the examples of Greenberg–Voight (cubic fields of discriminant
     1101, 1369 and 961: signatures and Hecke eigenvalues of Tables 7.2–7.4)
     and the group of Voight's field of discriminant 2057 (narrow class
@@ -869,6 +958,69 @@ commit message, and the user makes the commit.
     cubic field of discriminant 1101 and over Q(√5), against the definite
     method; the LMFDB curves over the cubic fields of narrow class number 1,
     now without skipped levels.
+- **Phase 10, Shimura curves over fields of narrow class number h^+ > 1**
+  (Voight, ANTS IX, 2010; Dembélé–Voight, Section 9). The Shimura curve is
+  then a disjoint union of h^+ curves Γ_b\H, one for each narrow class [b].
+  For each class, a right ideal J_b of O with nrd(J_b) = b gives the left
+  order O_b and the group Γ(1)_b = O_b^×_+/Z_F^× of its units of totally
+  positive reduced norm, and S_2(DN)^{D-new} is the +1 part of the sum of
+  the H_1(Γ(1)_b, Q[P^1(Z_F/N)]). A Hecke operator T_p sends the curve of
+  [b] to the curve of [pb], so its matrix is made of blocks. Example: over
+  the cubic field of discriminant 2057 (h = 1, h^+ = 2) there are two curves
+  of genus 1, so dim S_2(1) = 2; the prime (w + 2) of norm 3 has no totally
+  positive generator, and T_p swaps the two curves. *Done* on 26 December
+  2026 (see "Findings during the work").
+  - *The group of each curve:* Γ(1)_b contains O_b^1/{±1} with index h^+/h.
+    Instead of a second fundamental domain, the code takes the part of the
+    homology of O_b^1/{±1} that is fixed by conjugation by elements whose
+    reduced norm is a totally positive unit (with rational coefficients this
+    is the same space, by the Hochschild–Serre spectral sequence).
+  - *Classes:* new `ShimuraCurveComponent`, one connected piece of the curve
+    (`narrow_class_ideal()`, `ideal()`, `order()`, `group()`,
+    `dimension()`); `ShimuraCurveHomology` becomes the sum over the pieces
+    (new `components()` and `central_operator(a)`, the operator S_a, which
+    sends [b] to [a²b] and gives the forms with trivial central character
+    when the class number is not 1); `ArithmeticFuchsianGroup` works for the
+    left orders O_b, and a search finds elements of a given reduced norm in a
+    quaternion ideal, for the operators between the pieces;
+    `HilbertCuspForms` loses the restriction to narrow class number 1, and
+    `trivial_central_character=True` works through S_a.
+  - *Tests:* the field of discriminant 2057 at level 1 (dimension 2, the
+    swap by T_p at norm 3, and the eigenvalues of both forms in Voight's
+    Table 1); Dembélé–Voight Example 9.4 (the cubic field of discriminant
+    257, level (w)² of norm 9: dimension 2 and the eigenvalues of their
+    table); the LMFDB curves over 3.3.229.1 (norm up to 300) and 3.3.257.1
+    (up to 100), with the 56 classes at 17 levels that were skipped on 25
+    December; in even degree, against the definite method: Q(√3) (h^+ = 2)
+    with one prime in `new_at`, and Q(√65) (h = h^+ = 2), where
+    S_2(p_5)^{p_5-new} has dimension 10 (2 + 2 + 6) and dimension 4 with
+    trivial central character; all the tests of Phase 9 give the same
+    results.
+- **Phase 11, higher weight on Shimura curves** (Greenberg–Voight,
+  Section 3). For a weight k with all k_i even, the coefficients become
+  Q[P^1(Z_F/N)] ⊗ W_k, where W_k = ⊗ Sym^{k_i−2} has a factor at every real
+  place, the split place included, and S_k(DN)^{D-new} is the +1 part of the
+  sum of the H_1(Γ(1)_b, K[P^1(Z_F/N)] ⊗ W_k), where K is the field of W_k
+  (K = Q in parallel weight, as in Phase 5). Example: over Q with D = 6 and
+  N = 5 in weight 4, this gives the forms of weight 4 and level 30 that are
+  new at 2 and 3.
+  - *Classes:* `WeightRepresentation(B, k)` also accepts an algebra that is
+    split at one real place (its harmonic polynomials on the trace zero
+    quaternions do not need a definite algebra); `ShimuraCurveHomology(B, N,
+    k=2)` and `ShimuraCurveComponent` carry a vector of W_k in each symbol,
+    for example T_p(x ⊗ v, γ) = Σ_a (α_a^ι x ⊗ α_a·v, δ_a(γ)), scaled as in
+    Phase 5 so that |a(P)| ≤ 2N(P)^{(w−1)/2}; `HilbertCuspForms` accepts
+    every even weight, also with Shimura curves.
+  - *Tests:* over Q, D = 6, 10 and 14 in weights 4 and 6 against Sage's
+    modular symbols (dimensions, T_p, U_p and W_Q); over Q(√5) with one
+    prime in `new_at`, weights (4, 4), (2, 4) and (4, 2) against the
+    definite method; over cubic fields, weight (4, 4, 4) at small prime
+    levels P against the definite method with `new_at=P`, and weight
+    (k, 2, 2) at level 1 against the Riemann–Roch formula
+    dim = (k − 1)(g − 1) + Σ_e ⌊k(e − 1)/(2e)⌋ over the elliptic points
+    (7 for k = 4 and 12 for k = 6 over the field of discriminant 1101,
+    signature (1; 2², 3⁵)). The doctests use small cases; the large
+    comparisons run outside the doctests, as before.
 
 The test values are collected, with their sources, in
 `hilbert_modular_forms/tests/known_values.py`. Each one is checked again
@@ -890,12 +1042,6 @@ Work that is not planned in a phase yet, but may be done later:
   splits B (see "Findings during the work").
 - **More levels in odd degree** with the definite method: the 2025 paper of
   Hein, Tornaria and Voight (see "Limits and open points").
-- **Shimura curves over fields of narrow class number h^+ > 1**, left out of
-  Phase 9: the forms come from h^+ curves, one for each narrow class
-  (Voight, ANTS IX, 2010). Examples: the cubic fields of discriminant 229,
-  257 and 2057.
-- **Higher weight on Shimura curves:** the homology with coefficients in the
-  representation of the weight (Greenberg–Voight, Section 3).
 
 ## Limits and open points
 
@@ -914,10 +1060,11 @@ Work that is not planned in a phase yet, but may be done later:
   At the primes that divide disc(B), Phase 7 uses the single neighbour of
   each class.
 - **Odd degree:** since Phase 9, all the forms of parallel weight 2 come
-  from Shimura curves when the narrow class number is 1, for example N = (1)
-  over the cubic field of discriminant 1101. Over the other fields of odd
-  degree, and in higher weight, the levels with no prime p ‖ N are still out
-  of reach, and so are the forms that are old at all the primes p ‖ N. A
+  from Shimura curves, for example N = (1) over the cubic field of
+  discriminant 1101, and since Phase 10 also over the fields of narrow class
+  number greater than 1, such as the field of discriminant 2057. In higher
+  weight the levels with no prime p ‖ N are still out of reach (Phase 11),
+  and so are the forms that are old at all the primes p ‖ N. A
   2025 paper by Hein, Tornaria and Voight (arXiv:2506.21981) seems to extend
   the definite method to more levels; it has not been read yet.
 - **Shimura curves:** the fundamental domain is computed in floating point

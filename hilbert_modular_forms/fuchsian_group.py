@@ -495,6 +495,9 @@ class _OrderArithmetic(SageObject):
                     row += block
                 rows.append(row)
         real = matrix(R, rows)
+        # the real matrix at the split place of every element of B, from its
+        # coordinates; it does not depend on the order
+        self._split_map = np.array([[float(t) for t in row[:4]] for row in real.rows()])
         basis = O.basis_matrix()
         L = basis.change_ring(R) * real
         gram = L * L.transpose()
@@ -697,6 +700,29 @@ class _OrderArithmetic(SageObject):
         """
         return (np.asarray(u, dtype=float) @ self._split).reshape(2, 2)
 
+    def real_matrix_of(self, x):
+        r"""
+        Return the real matrix `\iota(x)` of an element ``x`` of the algebra,
+        which need not lie in the order, as a `2 \times 2` NumPy array.
+
+        The embedding is that of :meth:`real_matrix`. It depends only on the
+        algebra and the center, so the arithmetic of every order of the
+        algebra with the same center gives the same matrix.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import indefinite_quaternion_algebra, maximal_order
+            sage: from hilbert_modular_forms.fuchsian_group import _OrderArithmetic
+            sage: x = polygen(QQ, 'x')
+            sage: B = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3]); i, j, k = B.gens()
+            sage: R = _OrderArithmetic(maximal_order(B), (0, 1))
+            sage: R.real_matrix_of(i/2)
+            array([[ 0.8660254,  0.       ],
+                   [ 0.       , -0.8660254]])
+        """
+        v = np.array([float(t) for t in self._coordinates.vector(x)])
+        return (v @ self._split_map).reshape(2, 2)
+
     def real_matrices(self, U):
         r"""
         Return the real matrices of the rows of ``U``, as an array of shape
@@ -859,12 +885,67 @@ class _OrderArithmetic(SageObject):
         H = pari.mathnf(M)
         basis = np.array([[int(H[j][i]) for i in range(dim)] for j in range(dim)],
                          dtype=object)
+        return self._reduced_basis(basis)
+
+    def _reduced_basis(self, basis):
+        r"""
+        Return the basis with the integer coordinates ``basis`` (the rows of
+        an array) of a sublattice of the order, reduced with LLL for the
+        form of :meth:`gram_matrix` at `0`.
+
+        EXAMPLES::
+
+            sage: import numpy as np
+            sage: from hilbert_modular_forms import indefinite_quaternion_algebra, maximal_order
+            sage: from hilbert_modular_forms.fuchsian_group import _OrderArithmetic
+            sage: x = polygen(QQ, 'x')
+            sage: B = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3])
+            sage: R = _OrderArithmetic(maximal_order(B), (0, 1))
+            sage: V = R._reduced_basis(np.array([[1, 5, 0, 0], [0, 1, 0, 0], [0, 0, 1, 7], [0, 0, 0, 1]], dtype=object))
+            sage: abs(matrix(ZZ, V).det())
+            1
+        """
+        dim = self.dimension
+        basis = np.asarray(basis, dtype=object)
         G = self.gram_matrix(0)
         gram = basis.astype(float) @ G @ basis.astype(float).T
         U = pari.qflllgram(pari.matrix(dim, dim, [float(gram[i, j]) for i in range(dim)
                                                   for j in range(dim)]))
         U = np.array([[int(U[j][i]) for j in range(dim)] for i in range(dim)], dtype=object)
         return np.array(U.T @ basis, dtype=np.int64)
+
+    def sublattice_basis(self, rows):
+        r"""
+        Return a pair ``(m, V)`` for a lattice `L` of the algebra: the smallest
+        positive integer `m` such that `mL` lies in the order, and an integer
+        matrix whose rows are the coordinates of a basis of `mL`, reduced
+        with LLL for the form of :meth:`gram_matrix` at `0`.
+
+        INPUT:
+
+        - ``rows`` -- a matrix whose rows are the coordinates, for the
+          algebra (as in
+          :meth:`~hilbert_modular_forms.quaternion.QuaternionLatticeNF.basis_matrix`),
+          of a `\ZZ`-basis of `L`
+
+        EXAMPLES:
+
+        The lattice `\frac 12 \mathcal O`::
+
+            sage: from hilbert_modular_forms import indefinite_quaternion_algebra, maximal_order
+            sage: from hilbert_modular_forms.fuchsian_group import _OrderArithmetic
+            sage: x = polygen(QQ, 'x')
+            sage: B = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3])
+            sage: O = maximal_order(B)
+            sage: R = _OrderArithmetic(O, (0, 1))
+            sage: m, V = R.sublattice_basis(O.basis_matrix() / 2)
+            sage: m, abs(matrix(ZZ, V).det())
+            (2, 1)
+        """
+        M = matrix(QQ, rows) * self._inverse
+        m = M.denominator()
+        basis = np.array([[int(t) for t in row] for row in (m * M).rows()], dtype=object)
+        return ZZ(m), self._reduced_basis(basis)
 
     def short_vectors(self, z, rho, nu=1, basis=None):
         r"""
@@ -1942,6 +2023,98 @@ class ArithmeticFuchsianGroup(UniqueRepresentation, SageObject):
                     return v
             rho += 0.5
         raise RuntimeError("no element of reduced norm %s was found" % nu)
+
+    @cached_method
+    def _lattice_element_of_norm(self, L, nu):
+        r"""
+        Return a small element of reduced norm ``nu`` of the lattice ``L``, as
+        an element of the algebra.
+
+        INPUT:
+
+        - ``L`` -- a lattice of the algebra, such as a product of ideals (a
+          :class:`~hilbert_modular_forms.quaternion.QuaternionLatticeNF`);
+          it need not lie in the order of ``self``
+        - ``nu`` -- an element of the field that is positive at the ramified
+          real places
+
+        The search is that of :meth:`_element_of_norm`, in the lattice `mL`
+        of the order, for the smallest integer `m` with `mL \subseteq
+        \mathcal O`. It is fast when the reduced norm of `L` is the ideal
+        `(\nu)`, as for the operators between the pieces of a Shimura curve
+        (see :mod:`~hilbert_modular_forms.shimura_curve`): then the
+        elements found are, up to units of reduced norm 1, the generators of
+        `L`.
+
+        EXAMPLES:
+
+        Over the cubic field of discriminant 2057, of narrow class number 2,
+        the prime `\mathfrak p = (w + 2)` of norm 3 has no totally positive
+        generator: `w + 2` is negative at the split real place and positive
+        at the others. A right ideal `J` of norm `\mathfrak p` is generated
+        by an element of reduced norm `w + 2`, but not by an element of
+        totally positive reduced norm::
+
+            sage: from hilbert_modular_forms import ArithmeticFuchsianGroup, indefinite_quaternion_algebra, maximal_order
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^3 - 11*x - 11)
+            sage: O = maximal_order(indefinite_quaternion_algebra(F))
+            sage: G = ArithmeticFuchsianGroup(O)
+            sage: P = F.ideal(w + 2)
+            sage: J = O.right_ideal([w + 2, O.local_splitting(P).matrix_units()[0][0]])
+            sage: g = G._lattice_element_of_norm(J, w + 2); g in J, g.reduced_norm(), g * O == J
+            (True, w + 2, True)
+
+        TESTS:
+
+        The reduced norms of `B` are positive at the ramified real places::
+
+            sage: G._lattice_element_of_norm(J, -w - 2)
+            Traceback (most recent call last):
+            ...
+            ValueError: the reduced norm must be positive at the ramified real places
+        """
+        from hilbert_modular_forms.field import TotallyRealFieldData
+        R = self._arithmetic
+        nu = self.base_field()(nu)
+        if any(s < 0 for s in TotallyRealFieldData(self.base_field()).signs(nu)[1:]):
+            raise ValueError("the reduced norm must be positive at the ramified real places")
+        m, basis = R.sublattice_basis(L.basis_matrix())
+        target = m ** 2 * nu
+        rho = 1.0
+        while rho < 40:
+            found = R.elements_of_norm(R.short_vectors(0, rho, target, basis), target)
+            if found:
+                return R.element(found[0]) / m
+            rho += 0.5
+        raise RuntimeError("no element of reduced norm %s was found in the lattice" % nu)
+
+    def _reduce_on_the_right(self, x):
+        r"""
+        Return `x u^{-1}`, for the `u \in \Gamma` that brings the point
+        `x^{-1}(0)` into the fundamental domain.
+
+        For an element `x` of the algebra of totally positive reduced norm,
+        the product `x u^{-1}` moves the center less than `x`, so it is
+        smaller; it generates the same right ideal `x u^{-1} \mathcal O = x
+        \mathcal O`, where `\mathcal O` is the order of ``self``.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import ArithmeticFuchsianGroup, indefinite_quaternion_algebra, maximal_order
+            sage: x = polygen(QQ, 'x')
+            sage: B = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3]); i, j, k = B.gens()
+            sage: G = ArithmeticFuchsianGroup(maximal_order(B))
+            sage: g = G.generators()
+            sage: y = (2 + j) * g[0] * g[1]^3
+            sage: z = G._reduce_on_the_right(y)
+            sage: z.reduced_norm(), (y^-1 * z).reduced_norm(), y^-1 * z in G.order()
+            (5, 1, True)
+        """
+        R = self._arithmetic
+        z = _act_on_disc(R.real_matrix_of(x.conjugate()), 0)
+        u, _ = self._reduce_point(z)
+        return x * R.element(R.conjugate(u))
 
     @cached_method
     def _hecke_representatives(self, P, e=1):

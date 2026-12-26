@@ -25,8 +25,8 @@ whose entries are all even, parallel or not (phase 5), the operators
 the level (phase 6), and the forms that are new at some primes that divide
 the level exactly once, which is what the definite method gives over fields
 of odd degree (phase 7), and the method of Shimura curves, which gives all
-the forms of parallel weight 2 over fields of odd degree and narrow class
-number 1 (phase 9):
+the forms of parallel weight 2 over fields of odd degree (phase 9 for narrow
+class number 1, phase 10 for the other fields):
 
 - :func:`~hilbert_modular_forms.hilbert_cusp_forms.HilbertCuspForms`: the
   space `S_k(\mathfrak N)`, or its forms that are new at given primes, with
@@ -48,7 +48,9 @@ number 1 (phase 9):
 - :func:`~hilbert_modular_forms.enumeration.short_vectors`: the short vectors
   of a positive definite quadratic form;
 - :class:`~hilbert_modular_forms.shimura_curve.ShimuraCurveHomology`: the
-  homology of a Shimura curve, with its Hecke and Atkin--Lehner operators;
+  homology of a Shimura curve, with its Hecke and Atkin--Lehner operators,
+  and :class:`~hilbert_modular_forms.shimura_curve.ShimuraCurveComponent`,
+  one of its pieces when the narrow class number is larger than 1;
 - :class:`~hilbert_modular_forms.fuchsian_group.ArithmeticFuchsianGroup`: the
   group of units of reduced norm 1 of a quaternion order that is split at
   one real place, with its fundamental domain, presentation and word problem;
@@ -137,6 +139,7 @@ _LAZY_IMPORTS = {
     "indefinite_quaternion_algebra": "hilbert_modular_forms.quaternion",
     "ArithmeticFuchsianGroup": "hilbert_modular_forms.fuchsian_group",
     "ShimuraCurveHomology": "hilbert_modular_forms.shimura_curve",
+    "ShimuraCurveComponent": "hilbert_modular_forms.shimura_curve",
     "maximal_order": "hilbert_modular_forms.quaternion",
     "QuaternionOrderNF": "hilbert_modular_forms.quaternion",
     "QuaternionIdealNF": "hilbert_modular_forms.quaternion",

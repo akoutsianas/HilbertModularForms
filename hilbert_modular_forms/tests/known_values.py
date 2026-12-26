@@ -392,11 +392,10 @@ DIMENSIONS = [
                    "2, 2, 3, 3: his 3, 3 match the two cubic factors of it over "
                    "Q(sqrt(-1)). We list the orbits over Q, as the LMFDB does"),
     Dimension('cubic 2057', ('1',), 1, 2, 2, source=VOIGHT_ANTS_IX,
-              note="needs the indefinite method for a field of narrow class "
-                   "number 2 (Voight's components), which phase 9 does not "
-                   "have; the group O^1/{+-1} of the maximal order is computed "
-                   "and has index 2 in Voight's group O^x_+/Z_F^x of signature "
-                   "(1; 2^5, 3^2)"),
+              note="the Shimura curve is a union of two curves of genus 1, "
+                   "one for each narrow ideal class (phase 10). The group "
+                   "O^1/{+-1} of each maximal order has genus 2 and index 2 "
+                   "in Voight's group O^x_+/Z_F^x of signature (1; 2^5, 3^2)"),
 ]
 
 #: Over these fields, `\dim S_2(\mathfrak N) = 0` for every level of norm at
@@ -909,6 +908,37 @@ GREENBERG_VOIGHT_TABLES = {
         (31, (1, 20, 100)), (47, (1, -8, -16)))),
 }
 
+#: Table 1 of Voight's paper at ANTS IX (phase 10): the Hecke eigenvalues of
+#: the two newforms `f` and `g` of parallel weight 2 and level 1 over the cubic
+#: field of discriminant 2057, of narrow class number 2. The first entry is
+#: the polynomial of the field, with root ``w``; then, for each prime, a
+#: generator, its norm, `a_P(f)` and `a_P(g)`. The form `g` is the twist of `f`
+#: by the character of the narrow class group. The table prints the generator
+#: of the prime of norm 9 as `2w + 7`, which has norm 123; the only prime of
+#: norm 9 is `(w^2 - 2w - 7)`, which is used here.
+VOIGHT_TABLE_1 = ('x^3 - 11*x - 11', (
+    ('w + 2', 3, 2, -2), ('w + 3', 5, 1, 1), ('2', 8, -5, -5),
+    ('w^2 - 2*w - 7', 9, -2, 2), ('w', 11, 0, 0), ('w^2 - w - 8', 17, -5, 5),
+    ('w - 3', 17, -5, -5), ('2*w^2 - 5*w - 10', 23, 2, -2),
+    ('w^2 - 3*w - 2', 25, -9, -9), ('w^2 - 6', 29, 9, -9), ('w + 4', 31, -2, -2),
+    ('2*w^2 - 3*w - 16', 37, -3, 3), ('w^2 - 2*w - 9', 41, -5, 5),
+    ('w^2 + w - 3', 49, -10, 10)))
+
+#: Example 9.4 of Dembélé and Voight (phase 10): the Hecke eigenvalues of the
+#: two newforms `f` and `g` of parallel weight 2 and level `(w)^2` over the
+#: cubic field of discriminant 257, of class number 1 and narrow class number
+#: 2. The entries are the polynomial of the field, with root ``w``, the
+#: generators of the level, and for each prime its norm, `a_P(f)` and
+#: `a_P(g)`; the paper gives the primes only by their norm. At the prime
+#: `(w)` of norm 3, which divides the level, the paper gives `-1` for both
+#: forms: this is the Atkin--Lehner sign. The eigenvalue of `U_{(w)}` is 0,
+#: since the elliptic curves `E_f` and `E_g` of the paper have additive
+#: reduction (type `I_4^*`) at `(w)`.
+DEMBELE_VOIGHT_EXAMPLE_9_4 = ('x^3 - x^2 - 4*x + 3', ('w^2',), (
+    (3, -1, -1), (7, 4, -4), (8, 3, 3), (9, -4, 4), (19, -4, -4), (25, -8, 8),
+    (37, 4, -4), (41, -6, -6), (43, -8, 8), (47, 0, 0), (49, 4, -4),
+    (53, 12, -12), (61, -8, 8), (61, 2, 2), (61, 4, -4)))
+
 
 # ----------------------------------------------------------------------------
 # Consistency checks
@@ -1199,7 +1229,12 @@ def check_consistency():
       conductor is that of the label, it has bad primes exactly when the
       norm is not 1, and at a prime of multiplicative reduction the sign is
       `-a(P)` (the local root number is `-1` exactly when the reduction is
-      split).
+      split);
+    - in :data:`VOIGHT_TABLE_1` and :data:`DEMBELE_VOIGHT_EXAMPLE_9_4`, the
+      eigenvalues satisfy the Ramanujan bound `|a_P| \leq 2\sqrt{N(P)}`, and
+      the two forms have eigenvalues of the same absolute value at each
+      prime, since the second form is the twist of the first by the
+      character of the narrow class group.
 
     OUTPUT: a list of strings, one for each failed check. It is empty when all
     checks pass.
@@ -1435,5 +1470,16 @@ def check_consistency():
             elif a and sign != -a:
                 problems.append(f"{name}: the sign at {_ideal(prime)} does "
                                 f"not match the multiplicative reduction")
+
+    # Two forms and their twists over cubic fields of narrow class number 2
+    rows = [(f"Voight's Table 1, norm {n}", n, a, b)
+            for _, n, a, b in VOIGHT_TABLE_1[1]]
+    rows += [(f"Dembele-Voight Example 9.4, norm {n}", n, a, b)
+             for n, a, b in DEMBELE_VOIGHT_EXAMPLE_9_4[2]]
+    for name, norm, a, b in rows:
+        if max(a * a, b * b) > 4 * norm:
+            problems.append(f"{name}: the Ramanujan bound fails")
+        if abs(a) != abs(b):
+            problems.append(f"{name}: the two forms are not twists")
 
     return problems
