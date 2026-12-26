@@ -124,10 +124,18 @@ def weight_tuple(F, k):
         Traceback (most recent call last):
         ...
         ValueError: the weight needs 2 entries, one for each real place
+        sage: weight_tuple(F, 2.5)
+        Traceback (most recent call last):
+        ...
+        ValueError: the weight must be an integer or a list of integers
     """
     n = F.degree()
     if k in ZZ:
         k = [k] * n
+    try:
+        k = tuple(k)
+    except TypeError:
+        raise ValueError("the weight must be an integer or a list of integers")
     k = tuple(ZZ(t) for t in k)
     if len(k) != n:
         raise ValueError(f"the weight needs {n} entries, one for each real place")

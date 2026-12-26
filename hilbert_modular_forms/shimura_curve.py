@@ -906,6 +906,10 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
             Traceback (most recent call last):
             ...
             ValueError: the level must be coprime to the discriminant
+            sage: ShimuraCurveHomology(QuaternionAlgebra(NumberField(x - 1, 'a'), 1, 1), 1)
+            Traceback (most recent call last):
+            ...
+            ValueError: the quaternion algebra must be a division algebra
         """
         from hilbert_modular_forms.field import TotallyRealFieldData
         from hilbert_modular_forms.fuchsian_group import ArithmeticFuchsianGroup
@@ -915,6 +919,9 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
             raise ValueError("the level must be a nonzero integral ideal")
         if not N.is_coprime(B.discriminant()):
             raise ValueError("the level must be coprime to the discriminant")
+        if any(c.is_square() for c in B.invariants()):
+            # split; PARI cannot compute a maximal order of such a presentation
+            raise ValueError("the quaternion algebra must be a division algebra")
         self._algebra = B
         self._level = N
         self._center = center
@@ -1783,9 +1790,20 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
             Fractional ideal (3, a + 1)
             sage: ShimuraCurveHomology(B, P2)._central_ideal(3) is None
             True
+
+        TESTS:
+
+        The zero ideal is principal, but it has no central operator::
+
+            sage: ShimuraCurveHomology(B).central_operator(0)
+            Traceback (most recent call last):
+            ...
+            ValueError: the ideal must be nonzero
         """
         F = self._algebra.base_ring()
         a = F.ideal(a)
+        if a.is_zero():
+            raise ValueError("the ideal must be nonzero")
         if a.is_principal():
             return None
         if a.is_integral() and a.is_coprime(self._level):

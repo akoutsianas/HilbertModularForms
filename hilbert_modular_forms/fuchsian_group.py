@@ -350,6 +350,21 @@ def _exterior_domain(mats):
         (False, 2)
         sage: [[round(abs(z), 6) for z in ends] for ends in E['ends']]
         [[1.0, 1.0], [1.0, 1.0]]
+
+    TESTS:
+
+    Where two sides lie on nearly the same circle, the angle at their vertex
+    is close to `\pi`. It must still be accurate, or the angles of a cycle of
+    vertices do not add up to `2\pi`. This happens for one of the four pieces
+    over `\QQ(\sqrt{30})` for the algebra ramified at a prime of norm 7::
+
+        sage: from hilbert_modular_forms import ShimuraCurveHomology, indefinite_quaternion_algebra
+        sage: x = polygen(QQ, 'x')
+        sage: F.<a> = NumberField(x^2 - 30)
+        sage: B = indefinite_quaternion_algebra(F, [F.ideal(7, a + 3)])
+        sage: C = ShimuraCurveHomology(B).components()[1]
+        sage: C.narrow_class_ideal(), C.group().signature()
+        (Fractional ideal (a + 5), (15, (2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2)))
     """
     A, B = _disc_coefficients(mats)
     centers = -np.conj(A) / np.conj(B)
@@ -394,12 +409,18 @@ def _exterior_domain(mats):
     vertices = [e[1] for e in ends]
     angles = []
     for t in range(k):
-        z = vertices[t]
+        # the angle between the circles of sides t and t + 1: the half-angle
+        # formula for the triangle of the two centers and the vertex, whose
+        # sides are the two radii and the distance d of the centers. It does
+        # not use the computed vertex, which is not accurate enough when the
+        # two circles nearly agree.
         s, u = sides[t], sides[(t + 1) % k]
-        n1 = (z - points[s]) / radii[s]
-        n2 = (z - points[u]) / radii[u]
-        cosine = n1.real * n2.real + n1.imag * n2.imag
-        angles.append(math.pi - math.acos(max(-1.0, min(1.0, cosine))))
+        d = abs(points[s] - points[u])
+        difference, total = radii[s] - radii[u], radii[s] + radii[u]
+        between = 2 * math.atan2(
+            math.sqrt(max(0.0, (d - difference) * (d + difference))),
+            math.sqrt(max(0.0, (total - d) * (total + d))))
+        angles.append(math.pi - between)
     result.update(vertices=vertices, angles=angles,
                   area=(k - 2) * math.pi - sum(angles))
     return result
