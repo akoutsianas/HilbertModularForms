@@ -3,8 +3,9 @@
 This plan was approved on 23 December 2026. The research behind it is in
 [RESEARCH.md](RESEARCH.md).
 
-**Status:** Phases 0 to 8 are done. Odd weights, left out of Phase 5, are
-still open (see "Backlog").
+**Status:** Phases 0 to 9 are done. Odd weights, left out of Phase 5, and
+Shimura curves over fields of narrow class number greater than 1, left out of
+Phase 9, are still open (see "Backlog").
 
 ## Decisions
 
@@ -266,6 +267,119 @@ Answers of 23 December 2026 to the questions that came with the plan:
     | Q(√10): weight (4, 4), level (3), Hecke polynomials | 5.5 s | 5.5 s |
     | ζ_F(−1) of the sextic field of discriminant 300125 | 80 s | 4.4 s |
 
+- **The algebra and its group (Phase 9).** For the method of Shimura curves,
+  B is split at the first real place of `F.real_embeddings()` and ramified
+  at the others and at the primes of D, with ω(D) ≡ n − 1 (mod 2);
+  `indefinite_quaternion_algebra(F, primes)` finds such a B with PARI, as for
+  the definite algebras. The group is Γ = O^1/{±1} for a maximal order O. Its
+  coarea comes exactly from ζ_F(−1): in units of 2π it is 13/3, 7/2 and 14/3
+  over the cubic fields of discriminant 1101, 1369 and 961 of Greenberg–Voight,
+  1/42 over 3.3.49.1 (the (2, 3, 7) triangle group) and 1/3 over Q with
+  D = 6. When F has narrow class number 1, Γ is the group O^×_+/Z_F^× of
+  Greenberg–Voight; otherwise it can be smaller (see the field of
+  discriminant 2057 below).
+- **The fundamental domain (Phase 9).** Voight's algorithm (J. Théor. Nombres
+  Bordeaux 21 (2009)): the exterior domain of more and more elements, until
+  its area is the coarea. The elements come from short-vector searches in
+  O ≅ Z^{4n} for Voight's absolute reduced norm centered at a point z. The
+  search for the γ with d(z, γi) ≤ ρ puts the weight λ = cosh ρ on the
+  ramified places. This λ gives the ellipsoid of smallest volume, and the
+  number of lattice points in it grows like cosh²ρ instead of cosh^{2n}ρ for
+  λ = 1. The weight matters most for the vertices far from the center, and
+  more as the degree grows. The geometry is in floating point, but the
+  results are checked exactly: the area must equal the coarea, and each
+  relation must hold in O. The signatures agree with Greenberg–Voight:
+  (1; 2², 3⁵) over 1101, (1; 2³, 3³) over 1369 and (2; 2⁴, 3) over 961.
+- **Homology and the Hecke operators (Phase 9).** The forms are computed in
+  H_1(Γ_0(N), Q) = H_1(Γ, Q[X]), X = P^1(Z_F/N) (Shapiro's lemma), so the
+  fundamental domain is computed once per field and the level enters only
+  through the action of O on X. The symbols (x, g_i) span the chains, the
+  relations of Γ give the relations (x, r) = 0, sparse elimination gives a
+  basis, and the homology is the kernel of the boundary. Greenberg–Voight's
+  formula (3.4) for T_p is written for the group Γ_0(N), with
+  representatives α_a in the Eichler order. Here they lie in the maximal
+  order, so they also act on the coefficients:
+  T_p(x, γ) = Σ_a (α_a^ι x, δ_a(γ)), where γα_a = α_{γa}δ_a(γ) and α^ι is
+  the adjugate. With this formula the matrices agree with Sage's modular
+  symbols over Q. The operators at the primes of DN are found in the same
+  way:
+  - at q | N, U_q is the same sum without the one term in which α_a^ι x is
+    not a point of X; over Q its matrices are [[1, j], [0, q]];
+  - at Q = q^e ‖ N, W_Q keeps, for each x, the term of the element α of
+    reduced norm π^e whose image mod Q is the image of x; over Q this is
+    z ↦ −1/(Qz). (Greenberg–Voight's (3.7) conjugates by an element that
+    normalizes Γ_0(N); with the level in the coefficients, it does not
+    normalize Γ.);
+  - at p | D, U_p is conjugation by an element ϖ of reduced norm π, which
+    normalizes O, and W_p = −U_p;
+  - complex conjugation W_∞ is conjugation by a unit of O whose reduced norm
+    is negative at the split place. The forms are its +1 part.
+  T_n for composite n comes from the usual recursion (U_q^e at q | N).
+- **Elements of a given norm (Phase 9).** T_p needs N(p) + 1 elements of
+  reduced norm π, one for each right ideal of norm p, and W_Q needs elements
+  of norm π^e. Two choices make them easy to find:
+  - The generator π of p is multiplied by the square of a unit, so that the
+    search region is smallest. For example, over 1101 the generator
+    8w² + 15w − 31 has the values 0.04, 6.87 and 67.09 at the three real
+    places; the code uses one with the values 108.94, 0.86 and 0.20. The
+    size of the region, about π_1(π_2 + ⋯ + π_n)^{n−1}, does not change
+    when π_1 is divided by t^{n−1} and the other values are multiplied by
+    t. In a first version the search drifted along this direction: over
+    3.3.321.1, a generator of a prime of norm 3 got coefficients of about
+    10^51, and the search for elements overflowed. Now a small penalty keeps
+    the logarithms of the values close to their mean (log N(p))/n, where the
+    size of the region is also smallest. The choice of π does not change
+    the Hecke matrices.
+  - The search runs in a right ideal of reduced norm p^e, of index N(p)^{2e}
+    in O, given by a matrix unit of O/p^e O ≅ M_2(Z_F/p^e). So the number of
+    lattice points to look at does not grow with N(p). At the level (3) over
+    3.3.49.1, a prime of norm 97 took 13 s before and 0.4 s after; all the
+    primes of norm at most 100 took 5.7 s instead of 115 s.
+- **The field of discriminant 2057 (Phase 9).** The plan named this example
+  of Voight (ANTS IX). This field has narrow class number 2: the unit
+  −w² + 2w + 12 is totally positive but not a square. So Γ = O^1/{±1} is a
+  subgroup of index 2 of Voight's group O^×_+/Z_F^×. Its signature is
+  (2; 2⁶, 3⁴) and its coarea 23/3, twice Voight's 23/6 for (1; 2⁵, 3²): each
+  point of order 3 gives two points, and so do three of the five points of
+  order 2. The forms over such a field come from one Shimura curve for each
+  narrow class (Voight, ANTS IX), which Phase 9 does not do. So
+  `HilbertCuspForms` raises an error when such a field needs a Shimura curve,
+  and the test of the plan checks only the group. This is in the backlog.
+- **Comparison with the LMFDB over cubic fields, again (Phase 9).** Seven
+  of the nine cubic fields of Phase 7 have narrow class number 1: 3.3.49.1,
+  3.3.81.1, 3.3.148.1 and 3.3.169.1 (conductors of norm up to 300), and
+  3.3.316.1, 3.3.321.1 and 3.3.361.1 (up to 100). Over them the comparison
+  was done again on 26 December 2026, with all the forms of each level, from
+  Shimura curves. No level was skipped: 966 isogeny classes at 473 levels,
+  among them the 84 classes at 40 levels that Phase 7 had to skip (curves
+  with additive reduction at every bad prime). Each class agreed with
+  exactly one rational newform, and all 1719 values a(P) and 1719 signs at
+  the bad primes agreed; the only problem was again the class listed twice
+  at 3.3.81.1-216.1. The seven runs took about 40 minutes, against about
+  1 hour 50 minutes for the same fields in Phase 7. These runs found the
+  drift of the generator described above, over 3.3.321.1; the runs over
+  3.3.321.1 and 3.3.361.1 were repeated after the fix.
+- **Checks of the Shimura curves (Phase 9).**
+  - Over Q (degree 1), against Sage's modular symbols, the forms that are new
+    at the primes of D: D = 6 with N = 1, 5, 7, 11, 13, 25, 35, 49; D = 10
+    with N = 1, 7, 9, 21, 27, 49; D = 14 with N = 1, 5, 9, 15, 25, 27. The
+    dimensions, T_p at the good primes, U_p at every prime of DN, and W_Q
+    (also for Q = 9, 25, 27 and 49) all agree; the operators commute with
+    W_∞, and W_Q² = 1.
+  - The tables of Greenberg–Voight: all 12 eigenvalues of Table 7.2 (1101),
+    the 9 of Table 7.3 (1369) and the 6 characteristic polynomials of
+    Table 7.4 (961). Each prime of Table 7.2 takes under 0.5 s.
+  - Over 1101, against the definite method: at a prime level P, S_2(P) is
+    its P-new part (from the definite algebra ramified at P) plus two copies
+    of S_2(1). The characteristic polynomials agree at 6 primes P of norms 2,
+    3, 3, 4, 19 and 23; at norm 23 the Shimura curve took 0.3 s and the
+    definite method 3 s.
+  - Over Q(√5), a field of even degree, with one prime in `new_at` (so B is
+    ramified at that prime and at one real place): at the levels 2(5w − 3),
+    3(5w − 3) and 2(3w + 7), of norms 124, 279 and 244, the forms new at 2
+    or 3 agree with the new subspace of the whole space from the definite
+    method (dimensions 1, 3 and 2, T_P up to norm 30, and W_q).
+
 ## What the research found
 
 - **Compute on a quaternion algebra, not with q-expansions.** By
@@ -514,6 +628,33 @@ weight 2 it is the same as Sage's `BrandtModule`.
 (`base_ring()`, `weight_representation()`; there is no Eisenstein part, and
 `inner_product_matrix()` is only for weight 2).
 
+**`ArithmeticFuchsianGroup(O)`** (*Phase 9*) represents Γ = O^1/{±1}, for a
+maximal order O of an algebra B that is split at the first real place and
+ramified at the others (`indefinite_quaternion_algebra(F, primes)`). Through
+the split place Γ acts on the upper half-plane, and Γ\H is the Shimura curve
+X^D(1), D = disc(B).
+- `coarea()`: the exact area of Γ\H, from ζ_F(−1) (Shimizu's formula)
+- `fundamental_domain()`, `generators()`, `relations()`, `presentation()`,
+  `signature()`, `genus()`: Voight's Dirichlet domain and the presentation
+  from its side pairing
+- `word(g)`: the word problem, by Voight's reduction algorithm
+- `plot()`: the domain in the unit disc
+
+*Example:* over the cubic field of discriminant 1101, the coarea is 13/3
+(in units of 2π) and the signature (1; 2², 3⁵), as in Greenberg–Voight.
+
+**`ShimuraCurveHomology(B, N)`** (*Phase 9*) represents H_1(Γ_0(N), Q) =
+H_1(Γ, Q[P^1(Z_F/N)]), for N coprime to D. By Jacquet–Langlands and
+Eichler–Shimura, its +1 part for complex conjugation W_∞ is S_2(DN)^{D-new}
+when F has narrow class number 1.
+- `dimension()`, `plus_dimension()`
+- `hecke_matrix(p)`: T_p for p ∤ DN, U_p for p | DN
+- `atkin_lehner_matrix(p)`, `star_involution_matrix()` (W_∞)
+- `hecke_matrix_plus(p)`, `atkin_lehner_matrix_plus(p)`: on the +1 part
+
+*Example:* over Q with D = 6 and N = 5, the +1 part has dimension 1 and
+T_7 = −4, as for the curve 30a.
+
 *Example:* over Q(√5) at the level of norm 31, the dimension is 2 (1 Eisenstein
 + 1 cusp form), and T_(2) has characteristic polynomial (x − 5)(x + 3).
 
@@ -526,7 +667,10 @@ new_at=None)`** is a function, like Magma's `HilbertCuspForms` and Sage's
 and all must have the same parity. With `new_at=D`, a product of distinct
 primes p ‖ N whose number has the parity of [F:Q], it gives the forms that
 are new at the primes of D, from the definite algebra ramified at D
-(*Phase 7*). Over a field of odd degree this option is needed until Phase 9.
+(*Phase 7*). When the number of these primes and [F:Q] have different
+parities, or over a field of odd degree without `new_at`, the forms come from
+a Shimura curve (*Phase 9*); so far this needs parallel weight 2 and narrow
+class number 1.
 
 **`HilbertCuspFormsAmbient`** represents S_k(N): the Hilbert cusp forms of
 weight k for Γ_0(N) with trivial nebentypus, and all central characters
@@ -544,9 +688,11 @@ unless `trivial_central_character=True`.
 
 It talks to the engine only through a small "back end" interface: the back
 end gives `dimension()` and `hecke_matrix(n)` in a fixed basis. The definite
-back end takes the cuspidal subspace of `QuaternionicModularForms`. A
-Shimura-curve back end can then be added later without changing anything the
-user sees.
+back end takes the cuspidal subspace of `QuaternionicModularForms`. The
+Shimura-curve back end of Phase 9 takes the +1 part of the homology of
+`ShimuraCurveHomology`; nothing the user sees changed, except that more
+spaces are available. The ambient space has `quaternionic_modular_forms()`
+or `shimura_curve_homology()`, whichever its back end uses.
 
 **`HilbertCuspFormsSubspace`** represents a Hecke-stable subspace: the new part,
 the old part, or one irreducible piece.
@@ -712,9 +858,17 @@ commit message, and the user makes the commit.
     matrices mod N give the same results as the general code; saving and
     loading the classes of Q(√10) gives the same Hecke matrix; the outputs
     of seven benchmarks are the same as before Phase 8.
-- **Phase 9, Shimura curves:** full spaces in odd degree.
-  - *Tests:* the examples of Greenberg–Voight and Voight (cubic fields of
-    discriminant 1101 and 2057).
+- **Phase 9, Shimura curves:** full spaces in odd degree. *Done* for
+  parallel weight 2 and narrow class number 1 (see "Findings during the
+  work").
+  - *Tests:* the examples of Greenberg–Voight (cubic fields of discriminant
+    1101, 1369 and 961: signatures and Hecke eigenvalues of Tables 7.2–7.4)
+    and the group of Voight's field of discriminant 2057 (narrow class
+    number 2, so only the group, see "Findings during the work"); over Q,
+    the forms new at 6, 10 and 14 against Sage's modular symbols; over the
+    cubic field of discriminant 1101 and over Q(√5), against the definite
+    method; the LMFDB curves over the cubic fields of narrow class number 1,
+    now without skipped levels.
 
 The test values are collected, with their sources, in
 `hilbert_modular_forms/tests/known_values.py`. Each one is checked again
@@ -736,6 +890,12 @@ Work that is not planned in a phase yet, but may be done later:
   splits B (see "Findings during the work").
 - **More levels in odd degree** with the definite method: the 2025 paper of
   Hein, Tornaria and Voight (see "Limits and open points").
+- **Shimura curves over fields of narrow class number h^+ > 1**, left out of
+  Phase 9: the forms come from h^+ curves, one for each narrow class
+  (Voight, ANTS IX, 2010). Examples: the cubic fields of discriminant 229,
+  257 and 2057.
+- **Higher weight on Shimura curves:** the homology with coefficients in the
+  representation of the weight (Greenberg–Voight, Section 3).
 
 ## Limits and open points
 
@@ -753,12 +913,16 @@ Work that is not planned in a phase yet, but may be done later:
   point (see "Findings during the work"). The results agree with the LMFDB.
   At the primes that divide disc(B), Phase 7 uses the single neighbour of
   each class.
-- **Odd degree:** until Phase 9, levels with no prime p ‖ N are out of reach,
-  for example N = (1) over a cubic field, and so are the forms that are old
-  at all the primes p ‖ N. In even degree, `new_at` needs an even number of
-  primes; `new_subspace(p)` of the whole space covers the other cases. A 2025 paper by Hein, Tornaria and
-  Voight (arXiv:2506.21981) seems to extend the definite method to more levels;
-  it has not been read yet.
+- **Odd degree:** since Phase 9, all the forms of parallel weight 2 come
+  from Shimura curves when the narrow class number is 1, for example N = (1)
+  over the cubic field of discriminant 1101. Over the other fields of odd
+  degree, and in higher weight, the levels with no prime p ‖ N are still out
+  of reach, and so are the forms that are old at all the primes p ‖ N. A
+  2025 paper by Hein, Tornaria and Voight (arXiv:2506.21981) seems to extend
+  the definite method to more levels; it has not been read yet.
+- **Shimura curves:** the fundamental domain is computed in floating point
+  (with exact checks, see "Findings during the work"), and its search gets
+  slower as the degree grows; it was tried in degrees 1, 2 and 3 only.
 - **Speed:** the short-vector searches run on lattices of rank 4n, so they get
   slower as the degree grows. The class search for an Eichler order over
   Q(√5) takes under 1 s up to level norm 1009 (18 classes), but 5 s at norm

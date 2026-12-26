@@ -17,6 +17,14 @@ the cuspidal quaternionic modular forms of level `\mathfrak N` on `B` (see
 :mod:`~hilbert_modular_forms.quaternionic_forms`). As in Sage's
 ``BrandtModule``, a form is a vector, not a `q`-expansion.
 
+When `F` has odd degree, the space is computed with the method of Shimura
+curves of [GV2011]_, as in Magma: there is a quaternion algebra `B` over `F`
+that is split at one real place and ramified at the other real places and
+at no prime, and the space is the `+1` part, for complex conjugation, of
+the homology of the Shimura curve of `B` of level `\mathfrak N` (see
+:mod:`~hilbert_modular_forms.shimura_curve`). So far this needs parallel
+weight 2 and a field of narrow class number 1.
+
 **Forms that are new at some primes.** Let `\mathfrak D` be a product of
 distinct primes that divide `\mathfrak N` exactly once. The option
 ``new_at`` gives the space `S_k(\mathfrak N)^{\mathfrak D\text{-new}}` of
@@ -25,15 +33,23 @@ these primes has the parity of the degree of `F`, there is a totally definite
 quaternion algebra `B` that is ramified exactly at the real places and at the
 primes of `\mathfrak D`. By the Jacquet--Langlands correspondence, this space
 has the Hecke matrices of the cuspidal quaternionic modular forms of level
-`\mathfrak N/\mathfrak D` on `B`. Over a field of odd degree, an algebra
-ramified at no prime does not exist, so these are the spaces that are
-available there. For example, over a cubic field the forms of level
-`\mathfrak N` that are new at a prime `\mathfrak p \| \mathfrak N` include
-the newforms of the elliptic curves of conductor `\mathfrak N`. At a prime
+`\mathfrak N/\mathfrak D` on `B`. Over a field of odd degree, a totally
+definite algebra ramified at no prime does not exist, so these spaces are
+the ones that the definite method gives there. For example, over a cubic
+field the forms of level `\mathfrak N` that are new at a prime `\mathfrak
+p \| \mathfrak N` include the newforms of the elliptic curves of conductor
+`\mathfrak N`. When the number of primes of `\mathfrak D` and the degree of
+`F` have different parities, the space comes from the Shimura curve of
+the algebra that is split at one real place and ramified at the other real
+places and at the primes of `\mathfrak D`, of level `\mathfrak N/\mathfrak
+D`; `\mathfrak D = (1)` over a field of odd degree gives all the forms of
+level `\mathfrak N`. At a prime
 `\mathfrak p \mid \mathfrak D`, the operator `U_\mathfrak p` comes from
-the single neighbour of each ideal class, and `W_\mathfrak p =
--U_\mathfrak p / N(\mathfrak p)^{(w-2)/2}`, where `w` is the largest entry
-of the weight.
+the single neighbour of each ideal class in the definite method, and from
+an element of `B` of reduced norm a generator of `\mathfrak p`, which
+normalizes the maximal order, on a Shimura curve. In both cases
+`W_\mathfrak p = -U_\mathfrak p / N(\mathfrak p)^{(w-2)/2}`, where `w` is
+the largest entry of the weight.
 
 When the class group of `F` is not trivial, the space contains forms whose
 central character is a nontrivial character of the class group, as in Magma
@@ -46,9 +62,13 @@ newforms over `\QQ(\sqrt{10})` have the dimensions given in the LMFDB. Over
 `\QQ(\sqrt{-1})` such an orbit can split into two, as in the count of Voight
 at one level (see :class:`HilbertCuspFormsAmbient`).
 
-So far all the entries of the weight must be even, and over a field of odd
-degree the option ``new_at`` must be given. In parallel weight the Hecke
-matrices are rational. In a
+So far all the entries of the weight must be even, and when the number of
+primes of ``new_at`` and the degree of `F` have different parities (for
+example over a field of odd degree without ``new_at``), the weight must be
+parallel weight 2 and `F` must have narrow class number 1. Over `\QQ`, as a
+field of degree 1, the option ``new_at`` must then be given; for all the
+forms of a level, use Sage's ``ModularSymbols``. In parallel weight the
+Hecke matrices are rational. In a
 non-parallel weight `k` their entries lie in a number field `K`, the field
 of definition of `k` (see :mod:`~hilbert_modular_forms.weight`); over a
 quadratic field `F` this is `F` itself, and an element `c` of `F` stands for
@@ -164,6 +184,29 @@ The field and `E` are written as in the LMFDB::
     sage: E.local_data(3).bad_reduction_type()
     1
 
+Without ``new_at``, the space of all the forms of level `(3)` comes from a
+Shimura curve. The level 1 has no forms, so it is the same space, with the
+same newform::
+
+    sage: S = HilbertCuspForms(K, 3); S.dimension()
+    1
+    sage: g, = S.newforms()
+    sage: all(g.hecke_eigenvalue(P) == E.reduction(P).trace_of_frobenius()
+    ....:     for P in K.primes_of_bounded_norm(50) if P != K.ideal(3))
+    True
+    sage: g.hecke_eigenvalue(3), g.atkin_lehner_eigenvalue(3)
+    (1, -1)
+
+The example of Greenberg and Voight ([GV2011]_, Table 7.2): over the cubic
+field of discriminant 1101 the level 1 has one form, with these eigenvalues
+at the primes of norm 2, 3, 3, 4 and 19::
+
+    sage: L.<v> = NumberField(x^3 - x^2 - 9*x + 12)
+    sage: S = HilbertCuspForms(L, 1); S.dimension()
+    1
+    sage: [S.hecke_matrix(p)[0, 0] for p in [v - 2, v - 3, v - 1, v^2 + v - 7, v + 1]]
+    [0, -3, -1, -3, -6]
+
 REFERENCES:
 
 - [Dem2005] L. Dembélé, *Explicit computations of Hilbert modular forms on
@@ -173,12 +216,16 @@ REFERENCES:
   Birkhäuser (2013), 135--198, arXiv:1010.5727.
 - [DV2016] S. Donnelly and J. Voight, *A database of Hilbert modular forms*,
   arXiv:1605.02637.
+- [GV2011] M. Greenberg and J. Voight, *Computing systems of Hecke
+  eigenvalues associated to Hilbert modular forms*, Math. Comp. 80 (2011),
+  arXiv:0904.3908.
 - [Voi2010] J. Voight, *Computing automorphic forms on Shimura curves over
   fields with arbitrary class number*, in: Algorithmic number theory (ANTS
   IX), Lecture Notes in Comput. Sci. 6197, Springer (2010), 357--371.
 """
 
 from sage.libs.pari import pari
+from sage.matrix.special import identity_matrix
 from sage.misc.cachefunc import cached_method
 from sage.misc.misc_c import prod
 from sage.modules.free_module import VectorSpace
@@ -190,7 +237,8 @@ from sage.structure.sage_object import SageObject
 from sage.structure.unique_representation import UniqueRepresentation
 
 from hilbert_modular_forms.field import TotallyRealFieldData
-from hilbert_modular_forms.quaternion import definite_quaternion_algebra
+from hilbert_modular_forms.quaternion import (definite_quaternion_algebra,
+                                              indefinite_quaternion_algebra)
 from hilbert_modular_forms.quaternionic_forms import (QuaternionicModularForms,
                                                       weight_tuple)
 
@@ -219,14 +267,16 @@ def HilbertCuspForms(F, N, k=2, trivial_central_character=False, new_at=None):
       primes that divide `\mathfrak N` exactly once, as an ideal or a
       generator of it. If it is given, the space is the subspace
       `S_k(\mathfrak N)^{\mathfrak D\text{-new}}` of the forms that are new
-      at every prime of `\mathfrak D`. The number of these primes must
-      have the parity of the degree of `F` (see the top of this module).
-      Over a field of even degree, the forms that are new at an odd number
-      of primes are found with :meth:`HilbertCuspFormsAmbient.new_subspace`
-      instead.
+      at every prime of `\mathfrak D`. If the number of these primes has
+      the parity of the degree of `F`, the space is computed with the
+      definite method; otherwise with a Shimura curve (see the top of this
+      module).
 
-    So far every entry of the weight must be even, and over a field of odd
-    degree ``new_at`` must be given.
+    So far every entry of the weight must be even. When the number of primes
+    of ``new_at`` and the degree of `F` have different parities, for example
+    over a field of odd degree without ``new_at``, the weight must be
+    parallel weight 2 and `F` must have narrow class number 1; over `\QQ`,
+    ``new_at`` must then have at least two primes.
 
     OUTPUT: a :class:`HilbertCuspFormsAmbient`
 
@@ -286,17 +336,22 @@ def HilbertCuspForms(F, N, k=2, trivial_central_character=False, new_at=None):
         [1, 3, 74]
 
     Over the real subfield `K` of `\QQ(\zeta_7)`, a field of degree 3, the
-    option ``new_at`` is needed. At the level `(3)`, of norm 27, there is one
-    form. Its eigenvalues at the primes of norm 7, 8 and 13 are those of
-    Magma's handbook::
+    space comes from a Shimura curve. At the level `(3)`, of norm 27, there
+    is one form. Its eigenvalues at the primes of norm 7, 8 and 13 are those
+    of Magma's handbook. The forms that are new at `(3)`, which the definite
+    method gives, are the same::
 
         sage: K.<a> = NumberField(x^3 + x^2 - 2*x - 1)
-        sage: S = HilbertCuspForms(K, 3, new_at=3); S
-        Hilbert cusp forms of weight 2 and level (3), new at (3), over Number Field in a with defining polynomial x^3 + x^2 - 2*x - 1
+        sage: S = HilbertCuspForms(K, 3); S
+        Hilbert cusp forms of weight 2 and level (3) over Number Field in a with defining polynomial x^3 + x^2 - 2*x - 1
         sage: S.dimension()
         1
         sage: [(P.norm(), S.hecke_matrix(P)[0, 0]) for P in K.primes_of_bounded_norm(13)]
         [(7, -5), (8, -4), (13, 1), (13, 1), (13, 1)]
+        sage: T = HilbertCuspForms(K, 3, new_at=3); T
+        Hilbert cusp forms of weight 2 and level (3), new at (3), over Number Field in a with defining polynomial x^3 + x^2 - 2*x - 1
+        sage: [T.hecke_matrix(P)[0, 0] for P in K.primes_of_bounded_norm(13)]
+        [-5, -4, 1, 1, 1]
 
     Over `\QQ`, as a field of degree 1, the forms of level 11 are new at 11.
     They are the newform of the elliptic curve `E = X_0(11)`, with `a_2(E)
@@ -326,11 +381,15 @@ def HilbertCuspForms(F, N, k=2, trivial_central_character=False, new_at=None):
         sage: HilbertCuspForms(NumberField(x - 1, 'c'), 11)
         Traceback (most recent call last):
         ...
-        NotImplementedError: over a field of odd degree, give the primes new_at which the forms are new
-        sage: HilbertCuspForms(Q, 22, new_at=22)
+        NotImplementedError: over QQ, give new_at, or use Sage's ModularSymbols for all the forms of a level
+        sage: HilbertCuspForms(Q, 22, 4, new_at=22)
         Traceback (most recent call last):
         ...
-        NotImplementedError: the number of primes of new_at must have the parity of the degree of the field
+        NotImplementedError: when the number of primes of new_at and the degree of the field have different parities, only parallel weight 2 is available so far
+        sage: HilbertCuspForms(NumberField(x^3 - 4*x - 1, 'c'), 1)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: when the number of primes of new_at and the degree of the field have different parities, the field must have narrow class number 1 so far
         sage: HilbertCuspForms(Q, 44, new_at=2)
         Traceback (most recent call last):
         ...
@@ -491,8 +550,8 @@ class _DefiniteBackEnd(SageObject):
 
     A back end gives the dimension of the space and the matrices of the
     Hecke operators in a fixed basis. :class:`HilbertCuspFormsAmbient` uses
-    only these, so another method, for example on Shimura curves for all
-    the forms over fields of odd degree, can be added as another back end.
+    only these. The other back end is :class:`_ShimuraBackEnd`, which uses
+    Shimura curves.
 
     INPUT:
 
@@ -721,6 +780,234 @@ class _DefiniteBackEnd(SageObject):
         T = B.solve_left(B * T)
         T.set_immutable()
         return T
+
+
+class _ShimuraBackEnd(SageObject):
+    r"""
+    The method of Shimura curves for the Hilbert cusp forms of parallel
+    weight 2 and level `\mathfrak N` that are new at the primes of
+    `\mathfrak D`.
+
+    Let `B` be the quaternion algebra over `F` that is split at the first
+    real place and ramified at the other real places and at the primes of
+    `\mathfrak D`; the number of these primes must have the parity of the
+    degree of `F` minus 1. By the Jacquet--Langlands correspondence and the
+    Eichler--Shimura isomorphism, the forms are the `+1` part, for complex
+    conjugation, of the homology of the Shimura curve of `B` of level
+    `\mathfrak N/\mathfrak D` (see
+    :mod:`~hilbert_modular_forms.shimura_curve`). The basis is made of
+    integer vectors in the coordinates of the homology, saturated and reduced
+    with LLL; in the examples the Hecke matrices have integer entries.
+
+    So far `F` must have narrow class number 1; then the central character
+    of every form is trivial.
+
+    INPUT:
+
+    - ``F`` -- a totally real field of narrow class number 1
+    - ``N`` -- a nonzero integral ideal of `\ZZ_F`
+    - ``D`` -- a product of distinct primes that divide ``N`` exactly once
+
+    EXAMPLES:
+
+    The example of Greenberg and Voight: over the cubic field of
+    discriminant 1101 there is one form of level 1::
+
+        sage: from hilbert_modular_forms.hilbert_cusp_forms import _ShimuraBackEnd
+        sage: x = polygen(QQ, 'x')
+        sage: F.<w> = NumberField(x^3 - x^2 - 9*x + 12)
+        sage: E = _ShimuraBackEnd(F, F.ideal(1), F.ideal(1)); E
+        Shimura curve back end for Homology of the Shimura curve of level Fractional ideal (1) of Quaternion Algebra (-w - 2, -1) with base ring Number Field in w with defining polynomial x^3 - x^2 - 9*x + 12
+        sage: E.dimension(), E.hecke_matrix(F.ideal(w - 3))
+        (1, [-3])
+
+    Over `\QQ`, as a field of degree 1, the forms of level 30 that are new at
+    2 and 3::
+
+        sage: Q = NumberField(x - 1, 'b')
+        sage: E = _ShimuraBackEnd(Q, Q.ideal(30), Q.ideal(6))
+        sage: E.dimension(), E.hecke_matrix(Q.ideal(7)), E.atkin_lehner_matrix(Q.ideal(5))
+        (1, [-4], [1])
+    """
+    def __init__(self, F, N, D):
+        r"""
+        Initialize ``self``.
+
+        TESTS::
+
+            sage: from hilbert_modular_forms.hilbert_cusp_forms import _ShimuraBackEnd
+            sage: x = polygen(QQ, 'x')
+            sage: Q = NumberField(x - 1, 'b')
+            sage: _ShimuraBackEnd(Q, Q.ideal(66), Q.ideal(6)).dimension()
+            3
+        """
+        from hilbert_modular_forms.shimura_curve import ShimuraCurveHomology
+        B = indefinite_quaternion_algebra(F, [P for P, _ in D.factor()])
+        self._homology = ShimuraCurveHomology(B, N / D)
+        self._level = N
+        self._new_at = D
+
+    def _repr_(self):
+        r"""
+        Return a string describing ``self``.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms.hilbert_cusp_forms import _ShimuraBackEnd
+            sage: x = polygen(QQ, 'x')
+            sage: Q = NumberField(x - 1, 'b')
+            sage: _ShimuraBackEnd(Q, Q.ideal(6), Q.ideal(6))
+            Shimura curve back end for Homology of the Shimura curve of level Fractional ideal (1) of Quaternion Algebra (3, -1) with base ring Number Field in b with defining polynomial x - 1
+        """
+        return f"Shimura curve back end for {self._homology}"
+
+    def shimura_curve_homology(self):
+        r"""
+        Return the homology of the Shimura curve that ``self`` uses.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms.hilbert_cusp_forms import _ShimuraBackEnd
+            sage: x = polygen(QQ, 'x')
+            sage: Q = NumberField(x - 1, 'b')
+            sage: _ShimuraBackEnd(Q, Q.ideal(30), Q.ideal(6)).shimura_curve_homology().dimension()
+            2
+        """
+        return self._homology
+
+    def quaternionic_modular_forms(self):
+        r"""
+        Raise an error: the forms come from a Shimura curve.
+
+        TESTS::
+
+            sage: from hilbert_modular_forms.hilbert_cusp_forms import _ShimuraBackEnd
+            sage: x = polygen(QQ, 'x')
+            sage: Q = NumberField(x - 1, 'b')
+            sage: _ShimuraBackEnd(Q, Q.ideal(6), Q.ideal(6)).quaternionic_modular_forms()
+            Traceback (most recent call last):
+            ...
+            ValueError: the space is computed from a Shimura curve; use shimura_curve_homology()
+        """
+        raise ValueError("the space is computed from a Shimura curve; "
+                         "use shimura_curve_homology()")
+
+    def base_ring(self):
+        r"""
+        Return the field of the entries of the Hecke matrices, `\QQ`.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms.hilbert_cusp_forms import _ShimuraBackEnd
+            sage: x = polygen(QQ, 'x')
+            sage: Q = NumberField(x - 1, 'b')
+            sage: _ShimuraBackEnd(Q, Q.ideal(6), Q.ideal(6)).base_ring()
+            Rational Field
+        """
+        return QQ
+
+    def basis_matrix(self):
+        r"""
+        Return the matrix whose rows are the basis of the cusp forms, as
+        elements of the homology of the Shimura curve.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms.hilbert_cusp_forms import _ShimuraBackEnd
+            sage: x = polygen(QQ, 'x')
+            sage: Q = NumberField(x - 1, 'b')
+            sage: _ShimuraBackEnd(Q, Q.ideal(30), Q.ideal(6)).basis_matrix().dimensions()
+            (1, 2)
+        """
+        return self._homology._plus_basis()
+
+    def dimension(self):
+        r"""
+        Return the dimension of the space of cusp forms.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms.hilbert_cusp_forms import _ShimuraBackEnd
+            sage: x = polygen(QQ, 'x')
+            sage: Q = NumberField(x - 1, 'b')
+            sage: _ShimuraBackEnd(Q, Q.ideal(78), Q.ideal(6)).dimension()
+            1
+        """
+        return self._homology.plus_dimension()
+
+    def hecke_matrix(self, n):
+        r"""
+        Return the matrix of `T_\mathfrak n` on the cusp forms, in the basis
+        of :meth:`basis_matrix`.
+
+        It is computed from the operators at the primes: `T_{\mathfrak p^e}
+        = T_\mathfrak p T_{\mathfrak p^{e-1}} - N(\mathfrak p)
+        T_{\mathfrak p^{e-2}}` if `\mathfrak p` does not divide the level,
+        `T_{\mathfrak p^e} = U_\mathfrak p^e` if it does, and `T_{\mathfrak
+        m \mathfrak n} = T_\mathfrak m T_\mathfrak n` if `\mathfrak m` and
+        `\mathfrak n` are coprime.
+
+        INPUT:
+
+        - ``n`` -- a nonzero integral ideal
+
+        EXAMPLES:
+
+        Over `\QQ`, the form of level 30 that is new at 2 and 3 is that of
+        the elliptic curve 30a::
+
+            sage: from hilbert_modular_forms.hilbert_cusp_forms import _ShimuraBackEnd
+            sage: x = polygen(QQ, 'x')
+            sage: Q = NumberField(x - 1, 'b')
+            sage: E = _ShimuraBackEnd(Q, Q.ideal(30), Q.ideal(6))
+            sage: [E.hecke_matrix(Q.ideal(n))[0, 0] for n in [2, 3, 5, 7, 49, 6]]
+            [-1, 1, -1, -4, 9, -1]
+            sage: C = EllipticCurve('30a'); [C.an(n) for n in [2, 3, 5, 7, 49, 6]]
+            [-1, 1, -1, -4, 9, -1]
+        """
+        H = self._homology
+        result = None
+        for P, e in n.factor():
+            T = H.hecke_matrix_plus(P)
+            if P.divides(self._level):
+                power = T ** e
+            else:
+                previous, power = T.parent().one(), T
+                for _ in range(e - 1):
+                    previous, power = power, T * power - P.norm() * previous
+            result = power if result is None else result * power
+        if result is None:
+            result = identity_matrix(QQ, self.dimension())
+        result.set_immutable()
+        return result
+
+    def atkin_lehner_matrix(self, Q):
+        r"""
+        Return the matrix of the Atkin--Lehner operator `W_\mathfrak Q` on
+        the cusp forms, in the basis of :meth:`basis_matrix`.
+
+        INPUT:
+
+        - ``Q`` -- a divisor of the level that is coprime to its cofactor
+
+        At a prime `\mathfrak p` of `\mathfrak D`, `W_\mathfrak p =
+        -U_\mathfrak p`.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms.hilbert_cusp_forms import _ShimuraBackEnd
+            sage: x = polygen(QQ, 'x')
+            sage: Q = NumberField(x - 1, 'b')
+            sage: E = _ShimuraBackEnd(Q, Q.ideal(30), Q.ideal(6))
+            sage: [E.atkin_lehner_matrix(Q.ideal(n))[0, 0] for n in [2, 3, 5, 30]]
+            [1, -1, 1, -1]
+        """
+        H = self._homology
+        result = identity_matrix(QQ, self.dimension())
+        for P, _ in Q.factor():
+            result = result * H.atkin_lehner_matrix_plus(P)
+        result.set_immutable()
+        return result
 
 
 class _HilbertCuspFormsSpace(SageObject):
@@ -1288,6 +1575,42 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
         35 2 7 3 3 True True
         14 4 7 4 4 True True
         21 4 3 4 4 True True
+
+    The same with two primes in ``new_at``, where the spaces come from
+    Shimura curves; the Atkin--Lehner operators also agree::
+
+        sage: for N, D in [(30, 6), (66, 6), (70, 10), (90, 10)]:
+        ....:     S = HilbertCuspForms(Q, N, new_at=D)
+        ....:     M = ModularSymbols(N, 2, sign=1).cuspidal_subspace()
+        ....:     for p in prime_divisors(D):
+        ....:         M = M.new_subspace(p)
+        ....:     print(N, D, S.dimension(), M.dimension(),
+        ....:           all(S.hecke_polynomial(q) == M.hecke_polynomial(q) for q in primes(12)),
+        ....:           all(S.atkin_lehner_operator(q).charpoly() == M.atkin_lehner_operator(q^valuation(N, q)).charpoly()
+        ....:               for q in prime_divisors(N)),
+        ....:           sorted(f.dimension() for f in S.newforms())
+        ....:           == sorted(A.dimension() for A in M.new_subspace().decomposition()))
+        30 6 1 1 True True True
+        66 6 3 3 True True True
+        70 10 1 1 True True True
+        90 10 5 5 True True True
+
+    Over `\QQ(\sqrt 5)`, a field of even degree, one prime in ``new_at``
+    also needs a Shimura curve. At the levels `2(5w - 3)` and `2(3w + 7)`,
+    of norms 124 and 244, the forms that are new at 2 agree with the new
+    subspace at 2 of the whole space, which comes from the definite method::
+
+        sage: F.<w> = NumberField(x^2 - x - 1)
+        sage: for N in [2*(5*w - 3), 2*(3*w + 7)]:
+        ....:     S = HilbertCuspForms(F, N, new_at=2)
+        ....:     T = HilbertCuspForms(F, N).new_subspace(F.ideal(2))
+        ....:     print(N.norm(), S.dimension(), T.dimension(),
+        ....:           all(S.hecke_polynomial(P) == T.hecke_polynomial(P)
+        ....:               for P in F.primes_of_bounded_norm(30)),
+        ....:           all(S.atkin_lehner_operator(q).charpoly() == T.atkin_lehner_operator(q).charpoly()
+        ....:               for q, _ in F.ideal(N).factor()))
+        -124 1 1 True True
+        244 2 2 True True
     """
     @staticmethod
     def __classcall__(cls, F, N, k=2, trivial_central_character=False, new_at=None):
@@ -1343,12 +1666,19 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
         if any(e > 1 or N.valuation(P) != 1 for P, e in factors):
             raise ValueError("new_at must be a product of distinct primes that "
                              "divide the level exactly once")
-        if F.degree() % 2 and D.is_one():
-            raise NotImplementedError("over a field of odd degree, give the "
-                                      "primes new_at which the forms are new")
         if (len(factors) - F.degree()) % 2:
-            raise NotImplementedError("the number of primes of new_at must have "
-                                      "the parity of the degree of the field")
+            # the method of Shimura curves
+            if F.degree() == 1 and not factors:
+                raise NotImplementedError("over QQ, give new_at, or use Sage's "
+                                          "ModularSymbols for all the forms of a level")
+            if any(t != 2 for t in k):
+                raise NotImplementedError("when the number of primes of new_at and the "
+                                          "degree of the field have different parities, "
+                                          "only parallel weight 2 is available so far")
+            if TotallyRealFieldData(F).narrow_class_number() != 1:
+                raise NotImplementedError("when the number of primes of new_at and the "
+                                          "degree of the field have different parities, "
+                                          "the field must have narrow class number 1 so far")
         if any(t % 2 for t in k):
             raise NotImplementedError("only even weights are available so far")
         self._field = F
@@ -1408,6 +1738,10 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
         r"""
         Return the back end that computes the space.
 
+        It is :class:`_DefiniteBackEnd` when the number of primes of
+        :meth:`new_at` has the parity of the degree of the field, and
+        :class:`_ShimuraBackEnd` otherwise.
+
         EXAMPLES::
 
             sage: from hilbert_modular_forms import HilbertCuspForms
@@ -1415,7 +1749,11 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             sage: F.<w> = NumberField(x^2 - x - 1)
             sage: HilbertCuspForms(F, 5*w - 3)._back_end()
             Definite back end for Quaternionic modular forms of weight 2 and level Fractional ideal (5*w - 3) on Quaternion Algebra (-1, -1) with base ring Number Field in w with defining polynomial x^2 - x - 1, of dimension 2
+            sage: HilbertCuspForms(F, 2*(5*w - 3), new_at=2)._back_end()
+            Shimura curve back end for Homology of the Shimura curve of level Fractional ideal (5*w - 3) of Quaternion Algebra (-w, -1) with base ring Number Field in w with defining polynomial x^2 - x - 1
         """
+        if (len(self._new_at.factor()) - self._field.degree()) % 2:
+            return _ShimuraBackEnd(self._field, self._level, self._new_at)
         return _DefiniteBackEnd(self._field, self._level, self._weight,
                                 self._trivial_central_character, self._new_at)
 
@@ -1426,7 +1764,8 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
 
         Its cuspidal subspace has the same Hecke matrices as ``self``. The
         rest is the Eisenstein subspace, whose dimension is the narrow class
-        number of `F`.
+        number of `F`. If ``self`` is computed from a Shimura curve, there is
+        no such space; see :meth:`shimura_curve_homology`.
 
         EXAMPLES::
 
@@ -1438,6 +1777,38 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             (2, 1)
         """
         return self._back_end().quaternionic_modular_forms()
+
+    def shimura_curve_homology(self):
+        r"""
+        Return the homology of the Shimura curve from which ``self`` is
+        computed, if the method of Shimura curves is used.
+
+        Its `+1` part for complex conjugation has the same Hecke matrices as
+        ``self``.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import HilbertCuspForms
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^3 + x^2 - 2*x - 1)
+            sage: H = HilbertCuspForms(K, 3).shimura_curve_homology(); H
+            Homology of the Shimura curve of level Fractional ideal (3) of Quaternion Algebra (-a - 1, -1) with base ring Number Field in a with defining polynomial x^3 + x^2 - 2*x - 1
+            sage: H.dimension(), H.plus_dimension()
+            (2, 1)
+
+        TESTS::
+
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: HilbertCuspForms(F, 5*w - 3).shimura_curve_homology()
+            Traceback (most recent call last):
+            ...
+            ValueError: the space is computed with the definite method; use quaternionic_modular_forms()
+        """
+        back_end = self._back_end()
+        if not isinstance(back_end, _ShimuraBackEnd):
+            raise ValueError("the space is computed with the definite method; "
+                             "use quaternionic_modular_forms()")
+        return back_end.shimura_curve_homology()
 
     def dimension(self):
         r"""
@@ -2274,10 +2645,13 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
         dimension, the dimension of the new subspace, the dimensions of the
         newforms, and the old parts. Where the data does not give the
         dimension of the whole space, it does not give the old parts either.
-        Over a field of odd degree, the space is that of the forms that are
-        new at the primes of
-        :func:`~hilbert_modular_forms.tests.lmfdb_curves.new_at_primes`,
-        and the levels without such primes are left out::
+        Over a field of odd degree, the space is the one that
+        :func:`~hilbert_modular_forms.tests.lmfdb_curves.new_at_primes`
+        gives: the whole space, from a Shimura curve, when the narrow class
+        number is 1, and otherwise the forms that are new at some primes that
+        divide the level exactly once. The levels without such primes, such as
+        the level 1 over the field of discriminant 2057, of narrow class number
+        2, are left out::
 
             sage: from hilbert_modular_forms.tests.known_values import DIMENSIONS, FIELDS
             sage: from hilbert_modular_forms.tests.lmfdb_curves import new_at_primes

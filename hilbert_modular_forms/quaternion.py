@@ -476,14 +476,50 @@ def _is_definite_with_discriminant(K, a, b, D):
     return QuaternionAlgebra(K.field(), a, b).discriminant() == D
 
 
-def _pari_invariants(K, primes):
+def _is_indefinite_with_discriminant(K, a, b, D):
     r"""
-    Return `(a, b)` such that `(a, b)` is ramified exactly at the real places
-    and at ``primes``, computed by PARI from the Hasse invariants.
+    Return whether `(a, b)` is split exactly at the first real place, with
+    `a` positive there, and has discriminant ``D``.
+
+    The real places are in the order of
+    :meth:`~hilbert_modular_forms.field.TotallyRealFieldData.real_places`.
+
+    EXAMPLES:
+
+    Over the cubic field of discriminant 49, `(-1, -1)` is ramified at the
+    three real places, while `w^2 - 3` is positive only at the first one::
+
+        sage: from hilbert_modular_forms import TotallyRealFieldData
+        sage: from hilbert_modular_forms.quaternion import _is_indefinite_with_discriminant
+        sage: x = polygen(QQ, 'x')
+        sage: F.<w> = NumberField(x^3 + x^2 - 2*x - 1)
+        sage: K = TotallyRealFieldData(F)
+        sage: K.signs(w^2 - 3)
+        (1, -1, -1)
+        sage: _is_indefinite_with_discriminant(K, F(-1), F(-1), F.ideal(1))
+        False
+        sage: _is_indefinite_with_discriminant(K, w^2 - 3, F(-1), F.ideal(1))
+        True
+    """
+    signs_a, signs_b = K.signs(a), K.signs(b)
+    if signs_a[0] < 0:
+        return False
+    if any(sa > 0 or sb > 0 for sa, sb in zip(signs_a[1:], signs_b[1:])):
+        return False
+    return QuaternionAlgebra(K.field(), a, b).discriminant() == D
+
+
+def _pari_invariants(K, primes, split=False):
+    r"""
+    Return `(a, b)` such that `(a, b)` is ramified exactly at ``primes`` and
+    at the real places, except at the first real place if ``split`` is
+    true, computed by PARI from the Hasse invariants.
 
     PARI's ``alginit`` builds the algebra as a cyclic algebra
     `(L/F, \sigma, b)`. Its splitting field `L` is given by a polynomial
-    `x^2 + px + q`, so `L = F(\sqrt a)` with `a = p^2/4 - q`.
+    `x^2 + px + q`, so `L = F(\sqrt a)` with `a = p^2/4 - q`. When ``split``
+    is true, `a` and `b` are swapped if needed, so that `a` is positive at
+    the first real place.
 
     EXAMPLES:
 
@@ -497,19 +533,36 @@ def _pari_invariants(K, primes):
         sage: a, b = _pari_invariants(TotallyRealFieldData(F), [F.ideal(2), F.ideal(3)])
         sage: QuaternionAlgebra(F, a, b).discriminant()
         Fractional ideal (6)
+
+    With ``split``, the algebra is split at the first real place::
+
+        sage: K = TotallyRealFieldData(F)
+        sage: a, b = _pari_invariants(K, [F.ideal(2)], split=True)
+        sage: K.signs(a)[0], [K.signs(c)[1] for c in (a, b)]
+        (1, [-1, -1])
+        sage: QuaternionAlgebra(F, a, b).discriminant()
+        Fractional ideal (2)
     """
     F = K.field()
     half = QQ((1, 2))
     hasse_finite = [[P.pari_prime() for P in primes], [half] * len(primes)]
+    hasse_infinite = [half] * K.degree()
+    if split:
+        # PARI orders the real places by its own polynomial: find the one
+        # where the generator of F is smallest, Sage's first real place
+        values = list(pari.nfeltembed(F.pari_nf(), F.gen()))
+        hasse_infinite[values.index(min(values))] = 0
     with _fixed_pari_seed():
-        al = pari.alginit(F.pari_nf(), [2, hasse_finite, [half] * K.degree()],
-                          flag=0)
+        al = pari.alginit(F.pari_nf(), [2, hasse_finite, hasse_infinite], flag=0)
     C = _Coordinates(QuaternionAlgebra(F, -1, -1))
     X = pari('x')
     polynomial = pari.algsplittingfield(al)[0]
     p = C.field_element_from_pari(pari.polcoef(polynomial, 1, X))
     q = C.field_element_from_pari(pari.polcoef(polynomial, 0, X))
-    return p ** 2 / 4 - q, C.field_element_from_pari(pari.algb(al))
+    a, b = p ** 2 / 4 - q, C.field_element_from_pari(pari.algb(al))
+    if split and K.signs(a)[0] < 0:
+        a, b = b, a
+    return a, b
 
 
 def definite_quaternion_algebra(F, primes=()):
@@ -627,6 +680,181 @@ def definite_quaternion_algebra(F, primes=()):
                 return QuaternionAlgebra(F, a, b)
     a, b = _pari_invariants(K, primes)
     if not _is_definite_with_discriminant(K, a, b, D):
+        raise RuntimeError("PARI returned an algebra with the wrong ramification")
+    return QuaternionAlgebra(F, a, b)
+
+
+def _first_place_candidates(K, count=12):
+    r"""
+    Return some small integral elements of `F` that are positive at the
+    first real place and negative at the others.
+
+    These are units with this sign, if there are any, then elements with
+    coefficients of absolute value at most 2 in the power basis, by
+    increasing absolute norm, and their multiples by 2, 3 and 5.
+
+    EXAMPLES::
+
+        sage: from hilbert_modular_forms import TotallyRealFieldData
+        sage: from hilbert_modular_forms.quaternion import _first_place_candidates
+        sage: x = polygen(QQ, 'x')
+        sage: F.<w> = NumberField(x^3 + x^2 - 2*x - 1)
+        sage: K = TotallyRealFieldData(F)
+        sage: c = _first_place_candidates(K)
+        sage: all(K.signs(a) == (1, -1, -1) for a in c)
+        True
+        sage: _first_place_candidates(TotallyRealFieldData(NumberField(x - 1, 'a')))[:5]
+        [1, 2, 3, 5, 6]
+    """
+    F = K.field()
+    n = K.degree()
+    wanted = (1,) + (-1,) * (n - 1)
+    if n == 1:
+        return [F(c) for c in (1, 2, 3, 5, 6, 7, 10, 11, 13, 14, 15, 17, 19, 21, 22, 23)]
+    found = []
+    units = K.units()
+    for signs in itertools.product([0, 1], repeat=len(units)):
+        u = prod((v for v, e in zip(units, signs) if e), F.one())
+        for v in (u, -u):
+            if K.signs(v) == wanted:
+                found.append(v)
+    g = F.gen()
+    small = []
+    for coefficients in itertools.product(range(-2, 3), repeat=n):
+        a = sum(c * g ** t for t, c in enumerate(coefficients))
+        if a and K.signs(a) == wanted:
+            small.append(a)
+    small.sort(key=lambda a: (abs(a.norm()), str(a)))
+    for a in small[:count]:
+        if a not in found:
+            found.append(a)
+    found += [c * a for c in (2, 3, 5) for a in small[:count // 2]]
+    return found
+
+
+def indefinite_quaternion_algebra(F, primes=()):
+    r"""
+    Return a quaternion algebra over ``F`` that is split at the first real
+    place of ``F``, ramified at the other real places, and ramified at the
+    primes ``primes`` and nowhere else.
+
+    Its units of reduced norm 1 act on the upper half-plane through the
+    split real place, and give the Shimura curves of Phase 9. Such an
+    algebra exists exactly when the number of ramified places is even, that
+    is, when the degree of ``F`` minus 1 and the number of primes have the
+    same parity. It is unique up to isomorphism. Over a field of degree 1 it
+    needs at least two primes, since otherwise it is the matrix algebra.
+
+    The real places are in the order of ``F.real_embeddings()``, which is
+    the order of the entries of a weight.
+
+    INPUT:
+
+    - ``F`` -- a totally real number field (for `\QQ`, a field of degree 1)
+    - ``primes`` -- (default: no primes) a list of distinct prime ideals of
+      ``F``, or generators of them
+
+    OUTPUT: Sage's ``QuaternionAlgebra(F, a, b)``, with `a` positive at the
+    first real place and both `a` and `b` negative at the others
+
+    ALGORITHM:
+
+    As for :func:`definite_quaternion_algebra`: first a short search among
+    small `a` and `b`, then PARI's ``alginit`` with the Hasse invariants.
+
+    EXAMPLES:
+
+    Over the cubic field of discriminant 1101 of Greenberg and Voight, there
+    is an algebra that is ramified at two of the three real places and at no
+    prime::
+
+        sage: from hilbert_modular_forms import TotallyRealFieldData, indefinite_quaternion_algebra
+        sage: x = polygen(QQ, 'x')
+        sage: F.<w> = NumberField(x^3 - x^2 - 9*x + 12)
+        sage: B = indefinite_quaternion_algebra(F); B
+        Quaternion Algebra (-w - 2, -1) with base ring Number Field in w with defining polynomial x^3 - x^2 - 9*x + 12
+        sage: a, b = B.invariants()
+        sage: K = TotallyRealFieldData(F)
+        sage: K.signs(a), K.signs(b), B.discriminant()
+        ((1, -1, -1), (-1, -1, -1), Fractional ideal (1))
+
+    Over `\QQ`, as a field of degree 1, the algebra of discriminant 6 is
+    the one that Voight uses for the Shimura curve `X_0^6(13)`::
+
+        sage: indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3])
+        Quaternion Algebra (3, -1) with base ring Number Field in a with defining polynomial x - 1
+
+    A field of even degree needs an odd number of primes::
+
+        sage: L.<u> = NumberField(x^2 - x - 1)
+        sage: B = indefinite_quaternion_algebra(L, [2]); B.discriminant()
+        Fractional ideal (2)
+
+    TESTS:
+
+    The algebras of a few fields, with and without primes::
+
+        sage: for f, P in [(x^3 + x^2 - 2*x - 1, []), (x^3 - x^2 - 12*x - 11, []),
+        ....:              (x^3 - 3*x - 1, [3, 17]), (x^5 - x^4 - 4*x^3 + 3*x^2 + 3*x - 1, [])]:
+        ....:     E = NumberField(f, 'w')
+        ....:     primes = [E.ideal(p).factor()[0][0] for p in P]
+        ....:     B = indefinite_quaternion_algebra(E, primes)
+        ....:     K = TotallyRealFieldData(E)
+        ....:     a, b = B.invariants()
+        ....:     print(K.signs(a)[0] > 0, all(K.signs(a)[t] < 0 and K.signs(b)[t] < 0 for t in range(1, E.degree())),
+        ....:           B.discriminant() == prod(primes, E.ideal(1)))
+        True True True
+        True True True
+        True True True
+        True True True
+
+        sage: indefinite_quaternion_algebra(F, [F.primes_above(2)[0]])
+        Traceback (most recent call last):
+        ...
+        ValueError: over Number Field in w with defining polynomial x^3 - x^2 - 9*x + 12 the number of primes must be even
+        sage: indefinite_quaternion_algebra(L)
+        Traceback (most recent call last):
+        ...
+        ValueError: over Number Field in u with defining polynomial x^2 - x - 1 the number of primes must be odd
+        sage: indefinite_quaternion_algebra(NumberField(x - 1, 'a'))
+        Traceback (most recent call last):
+        ...
+        ValueError: over a field of degree 1 at least two primes are needed
+        sage: indefinite_quaternion_algebra(L, [4])
+        Traceback (most recent call last):
+        ...
+        ValueError: Fractional ideal (4) is not a prime ideal
+    """
+    K = TotallyRealFieldData(F)
+    primes = [F.ideal(P) for P in primes]
+    for P in primes:
+        if not P.is_prime():
+            raise ValueError(f"{P} is not a prime ideal")
+    if len(set(primes)) != len(primes):
+        raise ValueError("the primes must be distinct")
+    n = K.degree()
+    if (n - 1 + len(primes)) % 2:
+        parity = "even" if n % 2 == 1 else "odd"
+        raise ValueError(f"over {F} the number of primes must be {parity}")
+    if n == 1 and not primes:
+        raise ValueError("over a field of degree 1 at least two primes are needed")
+    D = prod(primes, F.ideal(1))
+    b_candidates = [F(c) for c in (-1, -2, -3, -5, -6, -7, -10, -11)]
+    if primes:
+        g = K.totally_positive_generator(D)
+        if g is not None:
+            b_candidates += [-c * g for c in (1, 2, 3)]
+    a_candidates = _first_place_candidates(K)
+    tries = 0
+    for b in b_candidates:
+        for a in a_candidates:
+            tries += 1
+            if tries > 200:
+                break
+            if _is_indefinite_with_discriminant(K, a, b, D):
+                return QuaternionAlgebra(F, a, b)
+    a, b = _pari_invariants(K, primes, split=True)
+    if not _is_indefinite_with_discriminant(K, a, b, D):
         raise RuntimeError("PARI returned an algebra with the wrong ramification")
     return QuaternionAlgebra(F, a, b)
 

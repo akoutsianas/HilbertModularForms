@@ -23,14 +23,18 @@ each bad prime. The function :func:`compare_with_curves` reads the two files
 of a field and compares each isogeny class of curves with the newforms of the
 package.
 
-Over a cubic field the package computes only the forms that are new at some
+Over a cubic field of narrow class number 1, the package computes all the
+forms of a level from a Shimura curve (see
+:mod:`~hilbert_modular_forms.shimura_curve`), and the comparison uses them.
+Over the other cubic fields, or with the option ``full_spaces=False`` of
+:func:`compare_with_curves`, it uses only the forms that are new at some
 primes (the option ``new_at`` of
 :func:`~hilbert_modular_forms.hilbert_cusp_forms.HilbertCuspForms`). A newform
 of level `\mathfrak N` is new at every prime that divides `\mathfrak N`. So
 when some primes `P` divide `\mathfrak N` exactly once, the newforms of level
 `\mathfrak N` are found among the forms that are new at an odd number of them
 (see :func:`new_at_primes`). The curves whose conductor has no such prime, so
-that their reduction is additive at every bad prime, are skipped.
+that their reduction is additive at every bad prime, are then skipped.
 
 To compare all the curves over `\QQ(\sqrt 2)` whose conductor has norm at most
 100, download the files ``curves.2.2.8.1`` and ``local_data.2.2.8.1`` and run,
@@ -60,6 +64,17 @@ there were as many rational newforms as isogeny classes, each class agreed
 with exactly one of them, and the 2263 values of `a(P)` and the 2263 signs at
 the bad primes all agreed. The only problem was at the level 216.1 over
 3.3.81.1, where two classes agree with the same newform (see below).
+
+On 26 December 2026 the comparison was done again over the seven of these
+fields that have narrow class number 1, up to the same norms, with all the
+forms of each level, from Shimura curves. No level was skipped: there were
+966 isogeny classes at 473 levels, among them the 84 classes at 40 levels
+that were skipped before. At each level there were as many rational
+newforms as isogeny classes, each class agreed with exactly one of them, and
+the 1719 values of `a(P)` and the 1719 signs at the bad primes all agreed.
+The only problem was again at the level 216.1 over 3.3.81.1. The seven runs
+took about 40 minutes; on 25 December the same fields took about 1 hour 50
+minutes.
 
 EXAMPLES:
 
@@ -248,29 +263,45 @@ def lmfdb_field(label):
     return F
 
 
-def new_at_primes(F, N):
+def new_at_primes(F, N, full_spaces=True):
     r"""
     Return the ideal ``new_at`` with which :func:`compare_with_curves`
     computes the newforms of level ``N``.
 
     Over a field of even degree it is `(1)`: all the forms of level ``N``
-    are computed. Over a field of odd degree it is the product of an odd
-    number of the primes that divide ``N`` exactly once: all of them if
-    their number is odd, and otherwise all but the one of largest norm. Each
-    of these primes makes the space smaller. If no prime divides ``N``
-    exactly once, the output is ``None``.
+    are computed with the definite method. So it is over a field of odd
+    degree and narrow class number 1 if ``full_spaces`` is ``True``; then the
+    forms come from a Shimura curve (see
+    :mod:`~hilbert_modular_forms.shimura_curve`). Otherwise it is the
+    product of an odd number of the primes that divide ``N`` exactly once:
+    all of them if their number is odd, and otherwise all but the one of
+    largest norm. Each of these primes makes the space smaller. If no prime
+    divides ``N`` exactly once, the output is ``None``.
 
     EXAMPLES:
 
-    Over the real subfield of `\QQ(\zeta_7)`, the level `(2)P_7`, where `P_7`
-    is the prime above 7, of norm 7. The level `P_7^2` gives ``None``::
+    Over the real subfield of `\QQ(\zeta_7)`, which has narrow class number
+    1, all the forms of a level are computed. Without the Shimura curves,
+    at the level `(2)P_7`, where `P_7` is the prime above 7, of norm 7, the
+    forms that are new at `P_7` are used, and the level `P_7^2` gives
+    ``None``::
 
         sage: from hilbert_modular_forms.tests.lmfdb_curves import lmfdb_field, new_at_primes
         sage: F = lmfdb_field('3.3.49.1')
         sage: P7, = F.primes_above(7)
-        sage: new_at_primes(F, 2 * P7) == P7, new_at_primes(F, 6 * P7) == 6 * P7
+        sage: new_at_primes(F, P7^2)
+        Fractional ideal (1)
+        sage: new_at_primes(F, 2 * P7, False) == P7, new_at_primes(F, 6 * P7, False) == 6 * P7
         (True, True)
-        sage: new_at_primes(F, P7^2) is None
+        sage: new_at_primes(F, P7^2, False) is None
+        True
+
+    The field 3.3.229.1 has narrow class number 2, so at a prime level `P`
+    the forms that are new at `P` are used::
+
+        sage: K = lmfdb_field('3.3.229.1')
+        sage: P = K.primes_above(3)[0]
+        sage: new_at_primes(K, P) == P
         True
 
     Over `\QQ(\sqrt 5)`, a field of even degree::
@@ -279,7 +310,9 @@ def new_at_primes(F, N):
         sage: new_at_primes(K, K.ideal(6))
         Fractional ideal (1)
     """
-    if F.degree() % 2 == 0:
+    from hilbert_modular_forms.field import TotallyRealFieldData
+    if F.degree() % 2 == 0 or (full_spaces and F.degree() > 1
+                               and TotallyRealFieldData(F).narrow_class_number() == 1):
         return F.ideal(1)
     exact = sorted((P for P, e in N.factor() if e == 1), key=lambda P: P.norm())
     if not exact:
@@ -506,7 +539,7 @@ def read_curves(curves_file, local_data_file, max_norm=None):
 
 
 def compare_with_curves(curves_file, local_data_file, max_norm=None,
-                        prime_bound=50, verbose=False):
+                        prime_bound=50, verbose=False, full_spaces=True):
     r"""
     Compare the elliptic curves of two data files of the LMFDB with the
     newforms of the package.
@@ -514,8 +547,8 @@ def compare_with_curves(curves_file, local_data_file, max_norm=None,
     For each level `\mathfrak N`, this computes the newforms of
     ``HilbertCuspForms(F, N, trivial_central_character=True, new_at=D)``
     with rational eigenvalues, where ``D`` is given by
-    :func:`new_at_primes`; the levels where it is ``None`` are skipped. Then
-    it checks that
+    :func:`new_at_primes` with ``full_spaces``; the levels where it is
+    ``None`` are skipped. Then it checks that
 
     - there are as many of these newforms as isogeny classes of curves with
       conductor `\mathfrak N`;
@@ -546,6 +579,10 @@ def compare_with_curves(curves_file, local_data_file, max_norm=None,
 
     - ``verbose`` -- (default: ``False``) if ``True``, print a line after each
       level
+
+    - ``full_spaces`` -- (default: ``True``) if ``False``, use the forms
+      that are new at some primes over a field of odd degree, also when
+      the field has narrow class number 1 (see :func:`new_at_primes`)
 
     OUTPUT: a pair ``(counts, problems)``. ``problems`` is a list of strings,
     one for each failed check. ``counts`` is a dictionary with the numbers of
@@ -583,12 +620,37 @@ def compare_with_curves(curves_file, local_data_file, max_norm=None,
          'values_ok': 0}
 
     Over the real subfield of `\QQ(\zeta_7)`, the curves of the LMFDB at the
-    levels of norm 27, 49, 56 and 64. The conductors of norm 49 and 64 are
-    the squares of primes, so these levels are skipped. At the level of norm
-    56, the forms that are new at the prime of norm 7 are used, and the
-    curve has nonsplit multiplicative reduction at the prime of norm 8::
+    levels of norm 27, 49, 56 and 64. The field has narrow class number 1,
+    so all the forms of these levels are computed, from Shimura curves. The
+    curve of conductor 56 has nonsplit multiplicative reduction at the prime
+    of norm 8, and those of conductors 49 and 64, the squares of primes,
+    have additive reduction::
 
         sage: counts, problems = compare_with_curves(*_sample_files('3.3.49.1'), verbose=True)
+        27.1: 1 isogeny class, ... s
+        49.1: 1 isogeny class, ... s
+        56.1: 1 isogeny class, ... s
+        64.1: 1 isogeny class, ... s
+        sage: counts
+        {'bad_primes': 5,
+         'classes': 4,
+         'classes_ok': 4,
+         'classes_skipped': 0,
+         'levels': 4,
+         'levels_ok': 4,
+         'levels_skipped': 0,
+         'signs_ok': 5,
+         'values_ok': 5}
+        sage: problems
+        []
+
+    With ``full_spaces=False``, the forms that are new at some primes are
+    used, as in the definite method of Phase 7: at the level of norm 56, the
+    forms that are new at the prime of norm 7. The levels of norm 49 and 64
+    are skipped::
+
+        sage: counts, problems = compare_with_curves(*_sample_files('3.3.49.1'), verbose=True,
+        ....:                                        full_spaces=False)
         27.1: 1 isogeny class, ... s
         49.1: skipped, no prime divides the conductor exactly once
         56.1: 1 isogeny class, ... s
@@ -644,7 +706,7 @@ def compare_with_curves(curves_file, local_data_file, max_norm=None,
     start = time.time()
     for level_label, entries in levels.items():
         N = entries[0]['conductor']
-        D = new_at_primes(F, N)
+        D = new_at_primes(F, N, full_spaces)
         if D is None:
             counts['levels_skipped'] += 1
             counts['classes_skipped'] += len(entries)

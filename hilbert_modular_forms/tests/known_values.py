@@ -392,7 +392,11 @@ DIMENSIONS = [
                    "2, 2, 3, 3: his 3, 3 match the two cubic factors of it over "
                    "Q(sqrt(-1)). We list the orbits over Q, as the LMFDB does"),
     Dimension('cubic 2057', ('1',), 1, 2, 2, source=VOIGHT_ANTS_IX,
-              note="needs the indefinite method (odd degree)"),
+              note="needs the indefinite method for a field of narrow class "
+                   "number 2 (Voight's components), which phase 9 does not "
+                   "have; the group O^1/{+-1} of the maximal order is computed "
+                   "and has index 2 in Voight's group O^x_+/Z_F^x of signature "
+                   "(1; 2^5, 3^2)"),
 ]
 
 #: Over these fields, `\dim S_2(\mathfrak N) = 0` for every level of norm at
@@ -879,6 +883,31 @@ INDEFINITE_EXAMPLES = (
     (257, "class number 1 and narrow class number 2",
      DEMBELE_VOIGHT + ", Example 9.4"),
 )
+
+#: The Hecke eigenvalues at the level 1 of the three examples of
+#: Greenberg--Voight, Section 7 (phase 9): over the cubic fields of
+#: discriminant 1101 (Table 7.2), 1369 (Table 7.3) and 961 (Table 7.4). For
+#: each discriminant: the polynomial of the field, with root ``w``; whether
+#: the primes are given by a generator or by their norm; and for each prime
+#: the characteristic polynomial of `T_P` on `S_2(1)`, from the highest
+#: degree. For 1101 and 1369 the tables give the eigenvalue `a(P)`, so the
+#: polynomial is `x - a(P)`; in Tables 7.3 and 7.4 the value holds at each
+#: prime of the given norm. The polynomials of 1101 and 1369 are those of the
+#: paper. The paper gives none for 961; this field is the cubic subfield of
+#: `\QQ(\zeta_{31})`.
+GREENBERG_VOIGHT_TABLES = {
+    1101: ('x^3 - x^2 - 9*x + 12', 'generator', (
+        ('w - 2', (1, 0)), ('w - 3', (1, 3)), ('w - 1', (1, 1)),
+        ('w^2 + w - 7', (1, 3)), ('w + 1', (1, 6)), ('w^2 - 2*w - 1', (1, -6)),
+        ('2*w^2 - 19', (1, -3)), ('w^2 - 5', (1, 0)), ('3*w - 5', (1, -4)),
+        ('w^2 + 2*w - 7', (1, 0)), ('w^2 - 11', (1, -9)), ('3*w - 7', (1, 9)))),
+    1369: ('x^3 - x^2 - 12*x - 11', 'norm', (
+        (8, (1, 5)), (11, (1, 2)), (23, (1, 4)), (27, (1, 0)), (29, (1, -9)),
+        (31, (1, 10)), (37, (1, 11)), (43, (1, -2)), (47, (1, -6)))),
+    961: ('x^3 - x^2 - 10*x + 8', 'norm', (
+        (2, (1, 2, -1)), (23, (1, 8, 16)), (27, (1, -4, -28)), (29, (1, 8, 8)),
+        (31, (1, 20, 100)), (47, (1, -8, -16)))),
+}
 
 
 # ----------------------------------------------------------------------------

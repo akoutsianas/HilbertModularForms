@@ -5,9 +5,10 @@ fields: spaces of cusp forms S_k(N), Hecke operators T_p indexed by prime
 ideals, Atkin–Lehner operators, new subspaces, newforms and their Hecke
 eigenvalues. It follows the
 definite (Brandt matrix) method of Dembélé, Dembélé–Donnelly and Dembélé–Voight,
-the method behind Magma's `HilbertCuspForms`.
+and, over fields of odd degree, the method of Shimura curves of
+Greenberg–Voight: the methods behind Magma's `HilbertCuspForms`.
 
-**Status:** Phases 0 to 8 of the plan are done: the package skeleton, the
+**Status:** Phases 0 to 9 of the plan are done: the package skeleton, the
 test data, the arithmetic of totally real fields (class groups and narrow
 class groups, totally positive units and generators, ζ_F(−1) and Eichler's
 mass formula), quaternion algebras over them (maximal and Eichler orders,
@@ -21,7 +22,12 @@ U_q and the Atkin–Lehner operators W_q, and the coefficients a(q) of newforms
 gives the forms that are new at some primes that divide the level exactly
 once (Phase 7). Phase 8 made the code faster, mostly at primes of large norm,
 and the classes of right ideals can be saved to a file and loaded in another
-session. See `PLAN.md` for the plan and what comes next.
+session. Phase 9 added the method of Shimura curves: the fundamental domain
+and a presentation of the unit group of a quaternion algebra that is split
+at one real place, the homology of its Shimura curves with Hecke and
+Atkin–Lehner operators, and with it all the forms of parallel weight 2 over
+fields of odd degree and narrow class number 1. See `PLAN.md` for the plan
+and what comes next.
 
 ## Example: Hilbert cusp forms
 
@@ -115,49 +121,64 @@ the newform is the local root number of E. The curve y² = x³ + x² − 36x −
 The package was compared in this way with all the elliptic curves of the
 LMFDB of small conductor over seven real quadratic fields: 532 isogeny classes
 at 295 levels, with all 991 values a(P) and all 991 signs at the bad primes in
-agreement (see `PLAN.md`).
+agreement (see `PLAN.md`). Over the seven cubic fields of narrow class number
+1 among those of discriminant less than 400, with the forms from Shimura
+curves, there were 966 isogeny classes at 473 levels, with all 1719 values and
+signs at the bad primes in agreement.
 
 ## Example: fields of odd degree
 
 Over a field of odd degree there is no quaternion algebra that is ramified
-only at the real places. An algebra that is also ramified at a prime p gives
-the forms of level N that are new at p, for a prime p that divides N exactly
-once. The option `new_at` asks for them. Over the real subfield K of Q(ζ_7),
-a field of degree 3, the level (3) has one form, with the eigenvalues −5, −4
-and 1 of Magma's handbook at the primes of norm 7, 8 and 13:
+only at the real places, so the definite method does not give all the forms
+of a level. There is an algebra that is split at one real place and
+ramified at the others, and the forms come from the homology of its Shimura
+curves (Greenberg–Voight). So far this needs parallel weight 2 and a field
+of narrow class number 1. Over the cubic field of discriminant 1101, the
+level 1 has one form, with the eigenvalues of Greenberg–Voight's Table 7.2:
 
-    sage: K.<a> = NumberField(x^3 + x^2 - 2*x - 1)
-    sage: S = HilbertCuspForms(K, 3, new_at=3); S
-    Hilbert cusp forms of weight 2 and level (3), new at (3), over Number Field in a with defining polynomial x^3 + x^2 - 2*x - 1
-    sage: [(P.norm(), S.hecke_matrix(P)[0, 0]) for P in K.primes_of_bounded_norm(13)]
-    [(7, -5), (8, -4), (13, 1), (13, 1), (13, 1)]
+    sage: L.<v> = NumberField(x^3 - x^2 - 9*x + 12)
+    sage: S = HilbertCuspForms(L, 1)
+    sage: S.dimension()
+    1
+    sage: [S.hecke_matrix(p)[0, 0] for p in [v - 2, v - 3, v - 1, v^2 + v - 7]]
+    [0, -3, -1, -3]
 
-A newform of level N is new at every prime that divides N, so it lies in
-these spaces whenever some prime divides N exactly once. For example, the
-elliptic curves over a cubic field are modular, and a curve with
-multiplicative reduction at some prime gives such a newform. The curve
+The elliptic curves over a cubic field are modular. The curve
 3.3.49.1-27.1-a2 of the LMFDB has conductor (3) and split multiplicative
 reduction at (3). Here it is written with a root v of the LMFDB's polynomial
 x³ − x² − 2x + 1 (the LMFDB calls it w):
 
-    sage: L.<v> = NumberField(x^3 - x^2 - 2*x + 1)
-    sage: E = EllipticCurve(L, [0, -v, v, -4 - v + 2*v^2, 4 + v - 2*v^2])
-    sage: f, = HilbertCuspForms(L, E.conductor(), new_at=3).newforms()
+    sage: K.<v> = NumberField(x^3 - x^2 - 2*x + 1)
+    sage: E = EllipticCurve(K, [0, -v, v, -4 - v + 2*v^2, 4 + v - 2*v^2])
+    sage: f, = HilbertCuspForms(K, E.conductor()).newforms()
     sage: all(f.hecke_eigenvalue(P) == E.reduction(P).trace_of_frobenius()
-    ....:     for P in L.primes_of_bounded_norm(50) if P != L.ideal(3))
+    ....:     for P in K.primes_of_bounded_norm(50) if P != K.ideal(3))
     True
     sage: f.hecke_eigenvalue(3), f.atkin_lehner_eigenvalue(3)
     (1, -1)
 
+The definite method still gives the forms of level N that are new at a
+prime p that divides N exactly once, from an algebra that is also ramified
+at p; the option `new_at` asks for them. A newform of level N is new at
+every prime that divides N, so here it gives the same newform:
+
+    sage: g, = HilbertCuspForms(K, 3, new_at=3).newforms()
+    sage: all(g.hecke_eigenvalue(P) == f.hecke_eigenvalue(P) for P in K.primes_of_bounded_norm(50))
+    True
+
 At a prime p where the algebra ramifies, each ideal class has a single
 neighbour, which gives U_p, and W_p = −U_p/N(p)^{(w−2)/2}. Over Q, as a field
 of degree 1, these spaces agree with Sage's modular symbols. The forms of
-level 30 that are new at 2, 3 and 5 are the newform of the curve 30a:
+level 30 that are new at 2, 3 and 5 are the newform of the curve 30a. With
+two primes in `new_at` the forms come from a Shimura curve:
 
     sage: Q = NumberField(x - 1, 'b')
     sage: f, = HilbertCuspForms(Q, 30, new_at=30).newforms()
     sage: E = EllipticCurve('30a')
     sage: all(f.hecke_eigenvalue(p) == E.ap(p) for p in prime_range(50))
+    True
+    sage: g, = HilbertCuspForms(Q, 30, new_at=6).newforms()
+    sage: all(g.hecke_eigenvalue(p) == E.ap(p) for p in prime_range(50))
     True
 
 ## Example: higher weight

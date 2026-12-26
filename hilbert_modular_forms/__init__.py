@@ -10,8 +10,10 @@ The computation takes place on a totally definite quaternion algebra `B` over
 `F`. By the Jacquet--Langlands correspondence, Hilbert cusp forms have the
 same Hecke eigenvalues as certain functions on a finite set attached to `B`.
 This is the definite method of Dembélé, Dembélé--Donnelly and Dembélé--Voight,
-which Magma also uses. The file ``PLAN.md`` describes the classes and the
-phases of the work.
+which Magma also uses. Over a field of odd degree, all the forms of a level
+come instead from the homology of a Shimura curve, attached to a quaternion
+algebra that is split at one real place: the method of Greenberg and Voight.
+The file ``PLAN.md`` describes the classes and the phases of the work.
 
 At the moment the package contains the test data (phase 0 of the plan), the
 arithmetic of totally real fields (phase 1), quaternion orders and ideals
@@ -22,7 +24,9 @@ whose entries are all even, parallel or not (phase 5), the operators
 `U_\mathfrak q` and `W_\mathfrak q` at the primes `\mathfrak q` that divide
 the level (phase 6), and the forms that are new at some primes that divide
 the level exactly once, which is what the definite method gives over fields
-of odd degree (phase 7):
+of odd degree (phase 7), and the method of Shimura curves, which gives all
+the forms of parallel weight 2 over fields of odd degree and narrow class
+number 1 (phase 9):
 
 - :func:`~hilbert_modular_forms.hilbert_cusp_forms.HilbertCuspForms`: the
   space `S_k(\mathfrak N)`, or its forms that are new at given primes, with
@@ -43,9 +47,16 @@ of odd degree (phase 7):
   generators, `\zeta_F(-1)` and Eichler's mass formula;
 - :func:`~hilbert_modular_forms.enumeration.short_vectors`: the short vectors
   of a positive definite quadratic form;
-- :func:`~hilbert_modular_forms.quaternion.definite_quaternion_algebra` and
-  :func:`~hilbert_modular_forms.quaternion.maximal_order`: totally definite
-  quaternion algebras with given ramification, and their maximal orders;
+- :class:`~hilbert_modular_forms.shimura_curve.ShimuraCurveHomology`: the
+  homology of a Shimura curve, with its Hecke and Atkin--Lehner operators;
+- :class:`~hilbert_modular_forms.fuchsian_group.ArithmeticFuchsianGroup`: the
+  group of units of reduced norm 1 of a quaternion order that is split at
+  one real place, with its fundamental domain, presentation and word problem;
+- :func:`~hilbert_modular_forms.quaternion.definite_quaternion_algebra`,
+  :func:`~hilbert_modular_forms.quaternion.indefinite_quaternion_algebra` and
+  :func:`~hilbert_modular_forms.quaternion.maximal_order`: quaternion
+  algebras with given ramification, totally definite or split at one real
+  place, and their maximal orders;
 - :class:`~hilbert_modular_forms.quaternion.QuaternionOrderNF` and
   :class:`~hilbert_modular_forms.quaternion.QuaternionIdealNF`: orders and
   ideals, stored as lattices;
@@ -123,6 +134,9 @@ __version__ = "0.0.1"
 _LAZY_IMPORTS = {
     "TotallyRealFieldData": "hilbert_modular_forms.field",
     "definite_quaternion_algebra": "hilbert_modular_forms.quaternion",
+    "indefinite_quaternion_algebra": "hilbert_modular_forms.quaternion",
+    "ArithmeticFuchsianGroup": "hilbert_modular_forms.fuchsian_group",
+    "ShimuraCurveHomology": "hilbert_modular_forms.shimura_curve",
     "maximal_order": "hilbert_modular_forms.quaternion",
     "QuaternionOrderNF": "hilbert_modular_forms.quaternion",
     "QuaternionIdealNF": "hilbert_modular_forms.quaternion",
