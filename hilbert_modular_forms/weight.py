@@ -1,11 +1,12 @@
 r"""
 The representation that carries the weight
 
-Let `B` be a totally definite quaternion algebra over a totally real field
-`F` of degree `n`, with real places `\tau_1, \ldots, \tau_n` in the order of
+Let `B` be a quaternion algebra over a totally real field `F` of degree `n`,
+with real places `\tau_1, \ldots, \tau_n` in the order of
 ``F.real_embeddings()``, and let `k = (k_1, \ldots, k_n)` be a weight with
-all `k_i \geq 2` even. Put `w = \max_i k_i`. The quaternionic modular forms
-of weight `k` take values in the representation
+all `k_i \geq 2` even. Put `w = \max_i k_i`. When `B` is totally definite,
+the quaternionic modular forms of weight `k` take values in the
+representation
 
 .. MATH::
 
@@ -16,12 +17,17 @@ of `B^\times`, where `B^\times` acts on the `i`-th factor through a
 splitting `B \otimes_{F, \tau_i} \mathbf C \cong M_2(\mathbf C)`
 ([Dem2005]_, Section 2; [DV2013]_, Section 4). Its dimension is
 `\prod_i (k_i - 1)`, and the centre `F^\times` acts on it by `z \mapsto
-N(z)^{w-2}`.
+N(z)^{w-2}`. When `B` is split at one real place and ramified at the
+others, the same representation gives the coefficients of the homology of
+the Shimura curves of `B` in weight `k` (see
+:mod:`~hilbert_modular_forms.shimura_curve`).
 
 When `k_i` is even, the factor `\mathrm{Sym}^{k_i - 2}` needs no splitting:
 it is the space `H_m` of harmonic polynomials of degree `m = (k_i - 2)/2` on
 the trace zero quaternions `B^0`, with `\gamma` acting by `P \mapsto (x
-\mapsto P(\gamma x \bar\gamma))`. This space is defined over `F`. So `W_k`
+\mapsto P(\gamma x \bar\gamma))`. This space is defined over `F`. The
+Laplacian is that of the reduced norm on `B^0`, which need not be definite,
+so this works at the split real place of an indefinite algebra as well. So `W_k`
 is defined over the Galois closure `L` of `F`, as `\bigotimes_i H_{m_i}
 \otimes_{F, \sigma_i} L`, where the embeddings `\sigma_i \colon F \to L`
 satisfy `\iota \circ \sigma_i = \tau_i` for a fixed real embedding `\iota`
@@ -152,8 +158,9 @@ class WeightRepresentation(UniqueRepresentation, SageObject):
 
     INPUT:
 
-    - ``B`` -- a totally definite quaternion algebra over a totally real
-      field `F`
+    - ``B`` -- a quaternion algebra over a totally real field `F`, for
+      example totally definite, or split at one real place and ramified at
+      the others
     - ``k`` -- the weight: an integer (parallel weight) or a list with one
       even integer `k_i \geq 2` for each real place of `F`
 
@@ -209,6 +216,19 @@ class WeightRepresentation(UniqueRepresentation, SageObject):
         sage: C = QuaternionAlgebra(NumberField(x - 1, 'b'), -1, -11)
         sage: WeightRepresentation(C, 4).base_ring()
         Rational Field
+
+    The algebra may be indefinite. Over `\QQ` with the algebra of
+    discriminant 6, which is split at the real place, an element of reduced
+    norm `-1` acts in weight 4 with determinant `(-1)^3`, and the action is a
+    homomorphism::
+
+        sage: B.<i,j,k> = QuaternionAlgebra(NumberField(x - 1, 'b'), 3, -1)
+        sage: W = WeightRepresentation(B, 4)
+        sage: g, h = 1 + j + k, 2 + i
+        sage: g.reduced_norm(), W.action(g).det()
+        (-1, -1)
+        sage: W.action(g * h) == W.action(g) * W.action(h)
+        True
     """
     @staticmethod
     def __classcall__(cls, B, k):

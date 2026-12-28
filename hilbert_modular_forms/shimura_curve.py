@@ -22,6 +22,20 @@ Voight, Section 2). Phases 9 and 10 of the plan use it for the levels that
 the definite method cannot reach, for example all levels over a field of odd
 degree.
 
+**Higher weight (Phase 11).** For a weight `k = (k_1, \ldots, k_n)` with all
+`k_i` even, the first entry belonging to the split place, the coefficients
+`\QQ` become the representation `W_k = \bigotimes_i \mathrm{Sym}^{k_i - 2}
+\otimes \det^{(w - k_i)/2}` of `B^\times`, with `w = \max_i k_i`, the same
+representation as in the definite method (see
+:mod:`~hilbert_modular_forms.weight`; its harmonic polynomials on the trace
+zero quaternions do not need a definite algebra). The space `S_k(D\mathfrak
+N)^{D\text{-new}}` is then the `+1` part of the sum of the homologies
+`H_1(\Gamma(1)_\mathfrak b(\mathfrak N), W_k)`; since `W_k` has no
+invariants when `k \neq (2, \ldots, 2)`, all of the homology comes from cusp
+forms (Greenberg and Voight, Section 3). In parallel weight `W_k` and the
+Hecke matrices are rational; in other weights they have entries in the field
+of :meth:`ShimuraCurveHomology.base_ring`.
+
 This module computes the dual space, the homology. Each curve is a
 :class:`ShimuraCurveComponent`. By Shapiro's lemma, `H_1(\Gamma_0(\mathfrak
 N), \QQ)` is `H_1(\Gamma, \QQ[X])` for the set `X = \mathbf
@@ -54,6 +68,20 @@ quotient by these relations is computed by sparse elimination; the symbols
 that are left are a basis. The homology is the kernel of the boundary
 `\partial (x, \gamma) = [\gamma x] - [x]`.
 
+In weight `k` the symbols are the `(x \otimes v, g_i)` with `v \in W_k`, and
+the vector moves along with the point: `B^\times` acts on `W_k` on the right,
+`v \mapsto v\rho(\gamma)`, and `\gamma \cdot v = v\rho(\bar\gamma)` is a
+left action, so that
+
+.. MATH::
+
+    (x \otimes v, \gamma\delta) = (\delta x \otimes \delta \cdot v, \gamma) +
+    (x \otimes v, \delta), \qquad \partial(x \otimes v, \gamma) = [\gamma x
+    \otimes \gamma \cdot v] - [x \otimes v].
+
+The elements of `\Gamma_\mathfrak b` have reduced norm 1, and `-1` acts
+trivially on `W_k` since the weights are even.
+
 The Hecke operators move between the curves. Let `\mathfrak p \nmid
 D\mathfrak N` be a prime, and `\mathfrak c` the representative of the class
 of `\mathfrak b \mathfrak p`. The right ideals `I \subset J_\mathfrak b` of
@@ -78,6 +106,18 @@ action of `\lambda_a` does not matter, but on `\QQ[X]` it does. Dembele and
 Voight, Section 9, give the operator between the curves. When `\mathfrak c =
 \mathfrak b`, the `\lambda_a` are the elements of
 :meth:`~hilbert_modular_forms.fuchsian_group.ArithmeticFuchsianGroup._hecke_representatives`.
+In weight `k`,
+
+.. MATH::
+
+    T_\mathfrak p (x \otimes v, \gamma)_\mathfrak b = \sum_a (\lambda_a^{\iota}
+    x \otimes v\rho(\lambda_a), \delta_a(\gamma))_\mathfrak c,
+
+which is the only way to move the vector that agrees with the rule for
+products above; `\rho(\lambda_a)` has the size `N(\mathfrak p)^{(w-2)/2}`, so
+the eigenvalues satisfy `|a(\mathfrak p)| \leq 2 N(\mathfrak p)^{(w-1)/2}`,
+as in the definite method. Over `\QQ` this gives the Hecke matrices of Sage's
+modular symbols.
 
 The other operators have the same shape; when there is only one ideal `I`
 there is one term `(\lambda^\iota x, \lambda^{-1}\gamma\lambda)`:
@@ -100,6 +140,12 @@ there is one term `(\lambda^\iota x, \lambda^{-1}\gamma\lambda)`:
 - complex conjugation `W_\infty` has `J_\mathfrak b = \lambda J_\mathfrak
   c`, with `\lambda` of reduced norm negative at the split real place and
   positive at the others.
+
+In weight `k` each of these terms also moves the vector, to `v\rho(\lambda)`;
+`W_\mathfrak Q` and `W_\mathfrak p` are divided by `N(\mathfrak
+Q)^{(w-2)/2}` and `N(\mathfrak p)^{(w-2)/2}`, and a principal ideal
+`\mathfrak a` gives `S_\mathfrak a = N(\mathfrak a)^{w-2}`, as in the
+definite method.
 
 EXAMPLES:
 
@@ -168,16 +214,86 @@ from sage.structure.sage_object import SageObject
 from sage.structure.unique_representation import UniqueRepresentation
 
 
-def _eliminate(relations, count):
+# the largest number of entries of the dense rational matrices of the maps
+# in weights other than parallel weight 2; larger maps use sparse matrices
+_DENSE_ENTRIES = 4 * 10**6
+
+
+def _coordinates(basis, image, pivots=None):
     r"""
-    Return a basis of the quotient of `\QQ^{count}` by the span of
+    Return the matrix `X` such that `X \cdot \mathrm{basis} = \mathrm{image}`.
+
+    INPUT:
+
+    - ``basis`` -- a matrix whose rows are linearly independent
+    - ``image`` -- a matrix whose rows are in the row space of ``basis``
+    - ``pivots`` -- (optional) columns where ``basis`` is the identity
+      matrix, for example the pivots of a reduced echelon form; then `X` is
+      read off these columns of ``image``, and the result is checked
+
+    EXAMPLES::
+
+        sage: from hilbert_modular_forms.shimura_curve import _coordinates
+        sage: basis = matrix(QQ, [[1, 0, 2], [0, 1, -1]])
+        sage: image = matrix(QQ, [[2, 3, 1]])
+        sage: _coordinates(basis, image), _coordinates(basis, image, [0, 1])
+        ([2 3], [2 3])
+        sage: _coordinates(basis, matrix(QQ, [[1, 1, 0]]), [0, 1])
+        Traceback (most recent call last):
+        ...
+        ArithmeticError: the image is not in the row space of the basis
+    """
+    if pivots is None:
+        return basis.solve_left(image)
+    if image.is_sparse():
+        image = image.dense_matrix()
+    X = image.matrix_from_columns(pivots)
+    if X * basis != image:
+        raise ArithmeticError("the image is not in the row space of the basis")
+    return X
+
+
+def _fixed_part(V, X):
+    r"""
+    Return a basis, in reduced echelon form, of the vectors of the row space
+    of ``V`` that the involution ``X`` fixes, assuming that ``X`` preserves
+    this row space.
+
+    It is the row space of `V(X + 1)`, which is much faster to compute than
+    the kernel of `X - 1` when the entries are large.
+
+    INPUT:
+
+    - ``V`` -- a matrix whose rows are linearly independent
+    - ``X`` -- a square matrix with `X^2 = 1`
+
+    EXAMPLES::
+
+        sage: from hilbert_modular_forms.shimura_curve import _fixed_part
+        sage: X = matrix(QQ, [[0, 1, 0], [1, 0, 0], [0, 0, -1]])
+        sage: _fixed_part(identity_matrix(QQ, 3), X)
+        [1 1 0]
+        sage: _fixed_part(identity_matrix(QQ, 3), 2 * X)
+        Traceback (most recent call last):
+        ...
+        ArithmeticError: the matrix is not an involution
+    """
+    if X * X != 1:
+        raise ArithmeticError("the matrix is not an involution")
+    return (V * (X + 1)).row_space().basis_matrix()
+
+
+def _eliminate(relations, count, ring=QQ):
+    r"""
+    Return a basis of the quotient of `K^{count}` by the span of
     ``relations``, by sparse Gauss--Jordan elimination.
 
     INPUT:
 
     - ``relations`` -- an iterable of dictionaries ``{index: coefficient}``
-      with integer coefficients
+      with coefficients in `K`
     - ``count`` -- the number of basis vectors
+    - ``ring`` -- (default: `\QQ`) the field `K`
 
     OUTPUT: a pair ``(free, pivots)``: the sorted list of the indices that
     are left, which give a basis of the quotient, and a dictionary that
@@ -195,11 +311,18 @@ def _eliminate(relations, count):
         ([0, 3], [(1, {0: -1}), (2, {0: -1})])
         sage: _eliminate([{0: 2}], 2)
         ([1], {0: {}})
+
+    Over a number field::
+
+        sage: K.<a> = QuadraticField(5)
+        sage: free, pivots = _eliminate([{0: a, 1: 1}], 2, K)
+        sage: free, pivots
+        ([0], {1: {0: -a}})
     """
     pivots = {}
     uses = defaultdict(set)
     for relation in relations:
-        reduced = defaultdict(QQ)
+        reduced = defaultdict(ring)
         for s, c in relation.items():
             if s in pivots:
                 for t, e in pivots[s].items():
@@ -209,7 +332,7 @@ def _eliminate(relations, count):
         reduced = {s: c for s, c in reduced.items() if c}
         if not reduced:
             continue
-        p = min(reduced, key=lambda s: (len(uses[s]), abs(reduced[s]) != 1, -s))
+        p = min(reduced, key=lambda s: (len(uses[s]), reduced[s] not in (1, -1), -s))
         cp = reduced.pop(p)
         expression = {s: -c / cp for s, c in reduced.items()}
         for q in uses.pop(p, ()):
@@ -244,10 +367,16 @@ def _adjugate(M):
     return matrix(M.base_ring(), 2, 2, [M[1, 1], -M[0, 1], -M[1, 0], M[0, 0]])
 
 
-def _saturated(basis):
+def _saturated(basis, saturate=True):
     r"""
     Return an LLL-reduced basis of the saturation of the row space of the
     rational matrix ``basis``, as a rational matrix.
+
+    With ``saturate=False``, or over a number field, return the echelon basis
+    of the row space instead. This is used in weights other than parallel
+    weight 2, where the coordinates do not come from a lattice that the
+    Hecke operators preserve, and the saturation of large matrices with
+    large entries is slow.
 
     EXAMPLES::
 
@@ -255,7 +384,15 @@ def _saturated(basis):
         sage: _saturated(matrix(QQ, [[2, 4, 0], [1/3, 1/3, 1/3]]))
         [ 0 -1  1]
         [ 1  1  1]
+        sage: _saturated(matrix(QQ, [[2, 4, 0], [1/3, 1/3, 1/3]]), False)
+        [ 1  0  2]
+        [ 0  1 -1]
+        sage: K.<a> = QuadraticField(5)
+        sage: _saturated(matrix(K, [[2, 2*a], [1, a]]))
+        [1 a]
     """
+    if not saturate or (basis.base_ring() is not QQ and basis.base_ring() is not ZZ):
+        return basis.row_space().basis_matrix()
     if basis.nrows():
         basis = (basis.denominator() * basis).change_ring(ZZ).saturation().LLL()
     return basis.change_ring(QQ)
@@ -277,6 +414,11 @@ class ShimuraCurveComponent(SageObject):
     Each `\lambda_\varepsilon` normalizes `\Gamma_\mathfrak b`, and the
     conjugation by `\lambda_\varepsilon` only depends on the class of
     `\varepsilon` modulo the squares of units, on the homology.
+
+    In a weight `k` other than parallel weight 2, the coefficients `\QQ[X]`
+    become `\QQ[X] \otimes W_k`, where `W_k` is the representation of
+    :class:`~hilbert_modular_forms.weight.WeightRepresentation`, and
+    each symbol carries a vector of `W_k`.
 
     The components of a Shimura curve are made by
     :meth:`ShimuraCurveHomology.components`; this class is not meant to be
@@ -461,6 +603,37 @@ class ShimuraCurveComponent(SageObject):
             result.append((perm, inverse))
         return result
 
+    @cached_method
+    def _generator_actions(self):
+        r"""
+        Return, for each generator `g` of `\Gamma_\mathfrak b`, the matrices
+        `\rho(g)` and `\rho(\bar g)` of `g` and `\bar g = g^{-1}` on the
+        representation `W_k` of the weight.
+
+        EXAMPLES:
+
+        Over `\QQ` in weight 4, `W_k` has dimension 3, and `\rho(\bar g)` is the
+        inverse of `\rho(g)`::
+
+            sage: from hilbert_modular_forms import ShimuraCurveHomology, indefinite_quaternion_algebra
+            sage: x = polygen(QQ, 'x')
+            sage: B = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3])
+            sage: C = ShimuraCurveHomology(B, 5, 4).components()[0]
+            sage: all(r.dimensions() == (3, 3) and r * s == 1 for r, s in C._generator_actions())
+            True
+        """
+        G = self._group
+        R = G._arithmetic
+        rho = self._curve._rho
+        result = []
+        for g in G._presentation_data()[0]:
+            # g has reduced norm 1, so rho(conj(g)) = rho(g)^(-1)
+            r = rho(R.element(g))
+            s = ~r
+            s.set_immutable()
+            result.append((r, s))
+        return result
+
     def _expand(self, word, start):
         r"""
         Return the symbols of `(y, w)`, for the word ``w`` and all the points
@@ -498,6 +671,58 @@ class ShimuraCurveComponent(SageObject):
                 terms.append((i * d + current, -1))
         return terms
 
+    def _expand_with_weight(self, word, start):
+        r"""
+        Return the symbols of `(y \otimes v, w)`, for the word ``w``, all the
+        points `y` of the array ``start`` at once and all `v \in W_k`.
+
+        A generator `g` moves the point `y` to `gy` and the vector `v` to
+        `g \cdot v = v\rho(\bar g)`, so that `(y \otimes v, \gamma\delta) =
+        (y \otimes v, \delta) + (\delta y \otimes \delta \cdot v, \gamma)`
+        and `(y \otimes v, \gamma^{-1}) = -(\gamma^{-1} y \otimes \gamma^{-1}
+        \cdot v, \gamma)`.
+
+        OUTPUT: a list of triples ``(symbols, sign, M)``: the array of the
+        numbers `i \cdot \#X + z` of the symbols `(z, g_i)`, one for each entry
+        of ``start``, the sign `\pm 1`, and a matrix `M`: the term is `\pm(z
+        \otimes vM, g_i)`.
+
+        EXAMPLES:
+
+        At level 1, `(0 \otimes v, g_1 g_2^{-1}) = -(0 \otimes v\rho(g_2),
+        g_2) + (0 \otimes v\rho(g_2), g_1)`::
+
+            sage: import numpy as np
+            sage: from hilbert_modular_forms import ShimuraCurveHomology, indefinite_quaternion_algebra
+            sage: x = polygen(QQ, 'x')
+            sage: B = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3])
+            sage: C = ShimuraCurveHomology(B, 1, 4).components()[0]
+            sage: terms = C._expand_with_weight([1, -2], np.zeros(1, dtype=int))
+            sage: [(list(s), e) for s, e, _ in terms]
+            [([1], -1), ([0], 1)]
+            sage: terms[0][2] == terms[1][2] == C._generator_actions()[1][0]
+            True
+        """
+        d = self._curve._projective_line.cardinality()
+        perms = self._generator_permutations()
+        actions = self._generator_actions()
+        M = self._curve._identity_of_weight()
+        current = start
+        terms = []
+        for letter in reversed(word):
+            i = abs(letter) - 1
+            perm, inverse = perms[i]
+            rho, rho_bar = actions[i]
+            if letter > 0:
+                terms.append((i * d + current, 1, M))
+                current = perm[current]
+                M = M * rho_bar
+            else:
+                current = inverse[current]
+                M = M * rho
+                terms.append((i * d + current, -1, M))
+        return terms
+
     @cached_method
     def _quotient(self):
         r"""
@@ -517,20 +742,44 @@ class ShimuraCurveComponent(SageObject):
             sage: B = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3])
             sage: ShimuraCurveHomology(B).components()[0]._quotient()[0]
             []
+
+        In weight `k` the symbols are the `(x \otimes e_t, g_i)` for a basis
+        `e_t` of `W_k`, with the number `(i \cdot \#X + x) \dim W_k + t`. Over
+        `\QQ` in weight 4 at level 1, the quotient has dimension 5::
+
+            sage: len(ShimuraCurveHomology(B, 1, 4).components()[0]._quotient()[0])
+            5
         """
         d = self._curve._projective_line.cardinality()
         relators = self._group._presentation_data()[2]
         m = len(self._group._presentation_data()[0])
         start = np.arange(d)
         relations = []
-        for word in sorted(relators, key=len):
-            terms = self._expand(word, start)
-            for x in range(d):
-                relation = defaultdict(int)
-                for symbols, sign in terms:
-                    relation[int(symbols[x])] += sign
-                relations.append(relation)
-        free, pivots = _eliminate(relations, m * d)
+        if self._curve._weighted:
+            K = self._curve.base_ring()
+            r = self._curve.weight_representation().dimension()
+            for word in sorted(relators, key=len):
+                terms = [(symbols, sign, [list(row) for row in M.rows()])
+                         for symbols, sign, M in self._expand_with_weight(word, start)]
+                for x in range(d):
+                    for t in range(r):
+                        relation = defaultdict(K)
+                        for symbols, sign, rows in terms:
+                            base = int(symbols[x]) * r
+                            for u, c in enumerate(rows[t]):
+                                if c:
+                                    relation[base + u] += sign * c
+                        relations.append(relation)
+            free, pivots = _eliminate(relations, m * d * r, K)
+        else:
+            for word in sorted(relators, key=len):
+                terms = self._expand(word, start)
+                for x in range(d):
+                    relation = defaultdict(int)
+                    for symbols, sign in terms:
+                        relation[int(symbols[x])] += sign
+                    relations.append(relation)
+            free, pivots = _eliminate(relations, m * d)
         column = {s: t for t, s in enumerate(free)}
         return free, column, pivots
 
@@ -571,6 +820,42 @@ class ShimuraCurveComponent(SageObject):
         return P, ZZ(denominator)
 
     @cached_method
+    def _projection_with_weight(self, dense=False):
+        r"""
+        Return the matrix of the projection of all the symbols onto the free
+        symbols in weight `k`, as a sparse matrix over the field of `W_k`, or
+        as a dense one with ``dense=True``.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import ShimuraCurveHomology, indefinite_quaternion_algebra
+            sage: x = polygen(QQ, 'x')
+            sage: B = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3])
+            sage: C = ShimuraCurveHomology(B, 1, 4).components()[0]
+            sage: P = C._projection_with_weight()
+            sage: P.dimensions(), P.is_sparse(), C._projection_with_weight(True) == P
+            ((15, 5), True, True)
+        """
+        if dense:
+            P = self._projection_with_weight().dense_matrix()
+            P.set_immutable()
+            return P
+        free, column, pivots = self._quotient()
+        d = self._curve._projective_line.cardinality()
+        m = len(self._group._presentation_data()[0])
+        r = self._curve.weight_representation().dimension()
+        entries = {}
+        for s in range(m * d * r):
+            if s in column:
+                entries[s, column[s]] = 1
+            else:
+                for t, c in pivots[s].items():
+                    entries[s, column[t]] = c
+        P = matrix(self._curve.base_ring(), m * d * r, len(free), entries, sparse=True)
+        P.set_immutable()
+        return P
+
+    @cached_method
     def _homology_basis(self):
         r"""
         Return the matrix whose rows are a basis of the homology of
@@ -583,10 +868,35 @@ class ShimuraCurveComponent(SageObject):
             sage: B = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 7])
             sage: ShimuraCurveHomology(B).components()[0]._homology_basis().nrows()
             2
+
+        In weight `k` the boundary is `\partial(x \otimes v, g) = [gx \otimes
+        v\rho(\bar g)] - [x \otimes v]`. Over `\QQ` with the discriminant 6 at
+        level 1, the group has signature `(0; 2, 2, 3, 3)`, so there is one
+        form of weight 4, and the homology has dimension 2::
+
+            sage: B = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3])
+            sage: ShimuraCurveHomology(B, 1, 4).components()[0]._homology_basis().nrows()
+            2
         """
         free, column, pivots = self._quotient()
         d = self._curve._projective_line.cardinality()
         perms = self._generator_permutations()
+        if self._curve._weighted:
+            K = self._curve.base_ring()
+            r = self._curve.weight_representation().dimension()
+            actions = self._generator_actions()
+            entries = defaultdict(K)
+            for row, s in enumerate(free):
+                q, t = divmod(s, r)
+                i, x = divmod(q, d)
+                y = int(perms[i][0][x])
+                for u, c in enumerate(actions[i][1].row(t)):
+                    if c:
+                        entries[row, y * r + u] += c
+                entries[row, x * r + t] -= 1
+            boundary = matrix(K, len(free), d * r, {key: c for key, c in entries.items() if c},
+                              sparse=True)
+            return boundary.left_kernel().basis_matrix().dense_matrix()
         boundary = matrix(QQ, len(free), d, sparse=True)
         for t, s in enumerate(free):
             i, x = divmod(s, d)
@@ -620,6 +930,8 @@ class ShimuraCurveComponent(SageObject):
             sage: M.dimensions(), M == 1
             ((7, 7), True)
         """
+        if self._curve._weighted:
+            return self._free_map_with_weight(terms, target)
         from scipy.sparse import csr_matrix
         free, column, pivots = self._quotient()
         target_free = target._quotient()[0]
@@ -654,6 +966,91 @@ class ShimuraCurveComponent(SageObject):
             if v:
                 on_free[int(r), int(c)] += QQ((int(v), denominator))
         return on_free
+
+    def _free_map_with_weight(self, terms, target, basis=None):
+        r"""
+        Return the matrix, on the free symbols, of a map from the chains of
+        ``self`` to those of ``target`` in weight `k`, acting on row vectors.
+
+        With ``basis``, return ``basis`` times this matrix; the product is
+        computed in the order that keeps the matrices small.
+
+        INPUT:
+
+        - ``terms`` -- a list with one entry for each generator `g_i` of the
+          group of ``self``: the list of the triples ``(images, word, A)``
+          such that the map sends `(x \otimes v, g_i)` to the sum of the
+          `(\mathrm{images}[x] \otimes vA, \mathrm{word})` over the triples
+          with `\mathrm{images}[x] \ne -1`; the words are in the generators
+          of the group of ``target``, and `A` is a square matrix of the size
+          of `W_k`
+        - ``target`` -- a component of the same Shimura curve
+        - ``basis`` -- (optional) a matrix with one column for each free
+          symbol of ``self``
+
+        EXAMPLES:
+
+        The identity::
+
+            sage: import numpy as np
+            sage: from hilbert_modular_forms import ShimuraCurveHomology, indefinite_quaternion_algebra
+            sage: x = polygen(QQ, 'x')
+            sage: B = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3])
+            sage: H = ShimuraCurveHomology(B, 5, 4)
+            sage: C = H.components()[0]
+            sage: m = len(C.group().generators())
+            sage: one = H._identity_of_weight()
+            sage: terms = [[(np.arange(6), [i + 1], one)] for i in range(m)]
+            sage: M = C._free_map_with_weight(terms, C)
+            sage: M == 1, C._free_map_with_weight(terms, C, 2 * M) == 2
+            (True, True)
+        """
+        free = self._quotient()[0]
+        d = self._curve._projective_line.cardinality()
+        r = self._curve.weight_representation().dimension()
+        K = self._curve.base_ring()
+        m = len(target._group._presentation_data()[0])
+        # the free symbols (row, t) of each generator i and point x
+        by_generator = defaultdict(lambda: defaultdict(list))
+        for row, s in enumerate(free):
+            q, t = divmod(s, r)
+            i, x = divmod(q, d)
+            by_generator[i][x].append((row, t))
+        images_of_rows = [{} for _ in free]
+        for i, groups in by_generator.items():
+            xs = list(groups)
+            points = np.array(xs, dtype=np.int64)
+            for images, word, A in terms[i]:
+                targets = images[points]
+                keep = np.flatnonzero(targets >= 0)
+                if not len(keep):
+                    continue
+                for symbols, sign, M in target._expand_with_weight(word, targets[keep]):
+                    rows = [[(u, c if sign > 0 else -c) for u, c in enumerate(row) if c]
+                            for row in (A * M).rows()]
+                    for position, index in enumerate(keep):
+                        base = int(symbols[position]) * r
+                        for row, t in groups[xs[index]]:
+                            image = images_of_rows[row]
+                            for u, c in rows[t]:
+                                column = base + u
+                                image[column] = image.get(column, 0) + c
+        columns = m * d * r
+        if K is QQ and len(free) * columns <= _DENSE_ENTRIES:
+            flat = [0] * (len(free) * columns)
+            for row, image in enumerate(images_of_rows):
+                offset = row * columns
+                for column, c in image.items():
+                    flat[offset + column] = c
+            raw = matrix(K, len(free), columns, flat)
+            if basis is not None:
+                raw = basis * raw
+            return raw * target._projection_with_weight(True)
+        entries = {(row, column): c for row, image in enumerate(images_of_rows)
+                   for column, c in image.items() if c}
+        raw = matrix(K, len(free), columns, entries, sparse=True)
+        image = raw * target._projection_with_weight()
+        return image if basis is None else basis * image
 
     @cached_method
     def _unit_elements(self):
@@ -708,17 +1105,111 @@ class ShimuraCurveComponent(SageObject):
             sage: H = ShimuraCurveHomology(indefinite_quaternion_algebra(F, [F.ideal(a)]), 2*a - 1)
             sage: [C._invariant_basis().dimensions() for C in H.components()]
             [(4, 6), (4, 6)]
+
+        The conjugations are involutions on the homology, and they commute
+        there. In weight `k` the fixed part is computed as the row space of
+        `X + 1` for each of their matrices `X`, which is faster than a
+        kernel when the entries are large. At the level `(1 + \sqrt 3)` of
+        norm 2 in weight 4, the homology of each group has dimension 6 and
+        its fixed part has dimension 2; the `+1` part has dimension 2, as
+        the definite method gives for the forms of weight 4 and level
+        `(\sqrt 3)(1 + \sqrt 3)` that are new at `(\sqrt 3)`::
+
+            sage: H = ShimuraCurveHomology(indefinite_quaternion_algebra(F, [F.ideal(a)]), a + 1, 4)
+            sage: [(C._homology_basis().nrows(), C._invariant_basis().nrows()) for C in H.components()]
+            [(6, 2), (6, 2)]
+            sage: H.plus_dimension()
+            2
         """
         H = self._homology_basis()
-        V = identity_matrix(QQ, H.nrows())
+        V = identity_matrix(self._curve.base_ring(), H.nrows())
         for unit in self._unit_elements():
             if not V.nrows():
                 break
             terms = self._curve._single_terms(self._index, self._index, unit)
-            C = H.solve_left(H * self._free_map(terms, self))
+            C = _coordinates(H, self._image(terms, self, H), self._homology_pivots())
+            if self._curve._weighted:
+                # the conjugations are commuting involutions on the homology
+                V = _fixed_part(V, C)
+                continue
             fixed = (C - 1).left_kernel()
             V = V.row_space().intersection(fixed).basis_matrix()
+        if self._curve._weighted:
+            # a reduced echelon form already
+            V.set_immutable()
+            return V
         return _saturated(V)
+
+    def _image(self, terms, target, basis):
+        r"""
+        Return ``basis`` times the matrix of :meth:`_free_map`.
+
+        EXAMPLES::
+
+            sage: import numpy as np
+            sage: from hilbert_modular_forms import ShimuraCurveHomology, indefinite_quaternion_algebra
+            sage: x = polygen(QQ, 'x')
+            sage: B = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3])
+            sage: for k in [2, 4]:
+            ....:     H = ShimuraCurveHomology(B, 5, k)
+            ....:     C = H.components()[0]
+            ....:     m = len(C.group().generators())
+            ....:     one = (H._identity_of_weight(),) if k > 2 else ()
+            ....:     terms = [[(np.arange(6), [i + 1]) + one] for i in range(m)]
+            ....:     print(C._image(terms, C, C._basis()) == C._basis())
+            True
+            True
+        """
+        if self._curve._weighted:
+            return self._free_map_with_weight(terms, target, basis)
+        return basis * self._free_map(terms, target)
+
+    @cached_method
+    def _homology_pivots(self):
+        r"""
+        Return the pivots of :meth:`_homology_basis` in weights other than
+        parallel weight 2, where it is a reduced echelon form, and ``None``
+        in parallel weight 2.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import ShimuraCurveHomology, indefinite_quaternion_algebra
+            sage: x = polygen(QQ, 'x')
+            sage: B = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3])
+            sage: C = ShimuraCurveHomology(B, 1, 4).components()[0]
+            sage: C._homology_pivots()
+            (0, 1)
+            sage: ShimuraCurveHomology(B).components()[0]._homology_pivots() is None
+            True
+        """
+        if not self._curve._weighted:
+            return None
+        return tuple(self._homology_basis().pivots())
+
+    @cached_method
+    def _basis_pivots(self):
+        r"""
+        Return columns where :meth:`_basis` is the identity matrix in weights
+        other than parallel weight 2, and ``None`` in parallel weight 2.
+
+        Both :meth:`_homology_basis` and :meth:`_invariant_basis` are then
+        reduced echelon forms, so the columns are the pivots of the first at
+        the positions of the pivots of the second.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import ShimuraCurveHomology, indefinite_quaternion_algebra
+            sage: x = polygen(QQ, 'x')
+            sage: B = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3])
+            sage: C = ShimuraCurveHomology(B, 5, 4).components()[0]
+            sage: p = C._basis_pivots()
+            sage: C._basis().matrix_from_columns(p) == 1
+            True
+        """
+        pivots = self._homology_pivots()
+        if pivots is None:
+            return None
+        return tuple(pivots[j] for j in self._invariant_basis().pivots())
 
     @cached_method
     def _basis(self):
@@ -782,14 +1273,18 @@ class ShimuraCurveComponent(SageObject):
         source_basis = self._basis()
         target_basis = target._basis()
         if not source_basis.nrows() or not target_basis.nrows():
-            return matrix(QQ, source_basis.nrows(), target_basis.nrows())
-        return target_basis.solve_left(source_basis * self._free_map(terms, target))
+            return matrix(self._curve.base_ring(), source_basis.nrows(), target_basis.nrows())
+        image = self._image(terms, target, source_basis)
+        return _coordinates(target_basis, image, target._basis_pivots())
 
 
 class ShimuraCurveHomology(UniqueRepresentation, SageObject):
     r"""
     The homology `H_1(X_0^D(\mathfrak N), \QQ)` of the Shimura curve
-    `X_0^D(\mathfrak N)`, with its Hecke operators and complex conjugation.
+    `X_0^D(\mathfrak N)`, with its Hecke operators and complex conjugation;
+    in a weight `k` other than parallel weight 2, the homology with
+    coefficients in the representation `W_k` of
+    :class:`~hilbert_modular_forms.weight.WeightRepresentation`.
 
     The curve is the disjoint union of the curves of :meth:`components`, one
     for each narrow ideal class of the field. The homology is the direct sum
@@ -803,23 +1298,63 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
       and a division algebra
     - ``N`` -- (default: 1) the level, a nonzero integral ideal coprime to the
       discriminant of ``B``, or a generator of it
+    - ``k`` -- (default: 2) the weight: an even integer `\geq 2` (parallel
+      weight), or a list with one even integer `k_i \geq 2` for each real
+      place, in the order of ``F.real_embeddings()``
     - ``center`` -- (optional) the center of the fundamental domains, as for
       :class:`~hilbert_modular_forms.fuchsian_group.ArithmeticFuchsianGroup`
 
     EXAMPLES:
 
+    Over `\QQ`, the algebra of discriminant 6 at level 1 in weight 4: the
+    group has signature `(0; 2, 2, 3, 3)`, so there is one form of weight 4.
+    It is the newform of level 6 and weight 4, `q - 2q^2 - 3q^3 + 4q^4 + 6q^5
+    + \cdots - 16q^7 + \cdots + 12q^{11}`; at 2 and 3 the Hecke operators are
+    `U_2` and `U_3`::
+
+        sage: from hilbert_modular_forms import ShimuraCurveHomology, indefinite_quaternion_algebra
+        sage: x = polygen(QQ, 'x')
+        sage: B6 = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3])
+        sage: H = ShimuraCurveHomology(B6, 1, 4)
+        sage: H.dimension(), H.plus_dimension()
+        (2, 1)
+        sage: [H.hecke_matrix_plus(p)[0, 0] for p in [2, 3, 5, 7, 11]]
+        [-2, -3, 6, -16, 12]
+
     The example of Greenberg and Voight, the cubic field of discriminant 1101
     at level 1: the curve has genus 1, and the Hecke eigenvalues are those
     of the elliptic curve of their Table 7.2::
 
-        sage: from hilbert_modular_forms import ShimuraCurveHomology, indefinite_quaternion_algebra
-        sage: x = polygen(QQ, 'x')
         sage: F.<w> = NumberField(x^3 - x^2 - 9*x + 12)
         sage: H = ShimuraCurveHomology(indefinite_quaternion_algebra(F))
         sage: H.dimension(), H.plus_dimension()  # long time
         (2, 1)
         sage: [H.hecke_matrix_plus(p)[0, 0] for p in [w - 2, w - 3, w - 1, w^2 + w - 7]]  # long time
         [0, -3, -1, -3]
+
+    In weight `(k, 2, \ldots, 2)`, with `k` at the split place, the
+    dimension is twice the number of forms of weight `k` on the curve. For
+    a group of signature `(g; e_1, \ldots, e_t)` and `k \geq 4`, the
+    Riemann--Roch theorem gives `(k - 1)(g - 1) + \sum_i \lfloor k(e_i -
+    1)/(2e_i) \rfloor` of them. Over the cubic field of discriminant 49,
+    the group is the triangle group of signature `(0; 2, 3, 7)`, and the
+    first form has weight `(12, 2, 2)`::
+
+        sage: K.<v> = NumberField(x^3 - x^2 - 2*x + 1)
+        sage: BK = indefinite_quaternion_algebra(K)
+        sage: ShimuraCurveHomology(BK).group().signature()
+        (0, (2, 3, 7))
+        sage: [ShimuraCurveHomology(BK, 1, [k, 2, 2]).dimension() for k in [4, 6, 8, 10, 12]]
+        [0, 0, 0, 0, 2]
+
+    Over the field of discriminant 2057, of narrow class number 2, the curve
+    of the trivial class is the quotient by Voight's group of signature `(1;
+    2^5, 3^2)`, so it has 7 forms of weight 4, and so has the other curve::
+
+        sage: M.<u> = NumberField(x^3 - 11*x - 11)
+        sage: BM = indefinite_quaternion_algebra(M)
+        sage: [C.dimension() for C in ShimuraCurveHomology(BM, 1, [4, 2, 2]).components()]  # long time
+        [14, 14]
 
     TESTS:
 
@@ -875,7 +1410,7 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
         True
     """
     @staticmethod
-    def __classcall__(cls, B, N=1, center=None):
+    def __classcall__(cls, B, N=1, k=2, center=None):
         r"""
         Normalize the input, so that equal input gives the same object.
 
@@ -886,14 +1421,18 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
             sage: B = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3])
             sage: ShimuraCurveHomology(B, 5) is ShimuraCurveHomology(B, -5)
             True
+            sage: ShimuraCurveHomology(B, 5, 4) is ShimuraCurveHomology(B, 5, [4])
+            True
         """
         from hilbert_modular_forms.field import TotallyRealFieldData
+        from hilbert_modular_forms.weight import weight_tuple
         N = TotallyRealFieldData(B.base_ring()).normalized_ideal(N)
+        k = weight_tuple(B.base_ring(), k)
         if center is not None:
             center = (float(center[0]), float(center[1]))
-        return super().__classcall__(cls, B, N, center)
+        return super().__classcall__(cls, B, N, k, center)
 
-    def __init__(self, B, N, center):
+    def __init__(self, B, N, k, center):
         r"""
         Initialize ``self``.
 
@@ -910,6 +1449,10 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
             Traceback (most recent call last):
             ...
             ValueError: the quaternion algebra must be a division algebra
+            sage: ShimuraCurveHomology(B, 5, 3)
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: only even weights are available so far
         """
         from hilbert_modular_forms.field import TotallyRealFieldData
         from hilbert_modular_forms.fuchsian_group import ArithmeticFuchsianGroup
@@ -922,8 +1465,12 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
         if any(c.is_square() for c in B.invariants()):
             # split; PARI cannot compute a maximal order of such a presentation
             raise ValueError("the quaternion algebra must be a division algebra")
+        if any(t % 2 for t in k):
+            raise NotImplementedError("only even weights are available so far")
         self._algebra = B
         self._level = N
+        self._weight = k
+        self._weighted = max(k) > 2
         self._center = center
         self._field_data = TotallyRealFieldData(B.base_ring())
         self._maximal_order = maximal_order(B)
@@ -941,8 +1488,108 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
             sage: B = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3])
             sage: ShimuraCurveHomology(B, 5)
             Homology of the Shimura curve of level Fractional ideal (5) of Quaternion Algebra (3, -1) with base ring Number Field in a with defining polynomial x - 1
+            sage: ShimuraCurveHomology(B, 5, 4)
+            Homology in weight 4 of the Shimura curve of level Fractional ideal (5) of Quaternion Algebra (3, -1) with base ring Number Field in a with defining polynomial x - 1
         """
+        if self._weighted:
+            k = self._weight
+            weight = k[0] if len(set(k)) == 1 else k
+            return (f"Homology in weight {weight} of the Shimura curve of level "
+                    f"{self._level} of {self._algebra}")
         return f"Homology of the Shimura curve of level {self._level} of {self._algebra}"
+
+    def weight(self):
+        r"""
+        Return the weight, as a tuple with one entry for each real place; the
+        first place is the split one.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import ShimuraCurveHomology, indefinite_quaternion_algebra
+            sage: x = polygen(QQ, 'x')
+            sage: B = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3])
+            sage: ShimuraCurveHomology(B, 5).weight(), ShimuraCurveHomology(B, 5, 6).weight()
+            ((2,), (6,))
+        """
+        return self._weight
+
+    @cached_method
+    def weight_representation(self):
+        r"""
+        Return the representation `W_k` of `B^\times` that carries the weight
+        (see :class:`~hilbert_modular_forms.weight.WeightRepresentation`).
+
+        EXAMPLES:
+
+        Over `\QQ(\sqrt 5)`, with the algebra split at the first real place,
+        the weight `(4, 2)` gives the representation `\mathrm{Sym}^2` at the
+        split place, twisted by the norm at the other place::
+
+            sage: from hilbert_modular_forms import ShimuraCurveHomology, indefinite_quaternion_algebra
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: B = indefinite_quaternion_algebra(F, [F.ideal(2)])
+            sage: ShimuraCurveHomology(B, 1, [4, 2]).weight_representation()
+            Weight representation of weight (4, 2) and dimension 3 over Number Field in w with defining polynomial x^2 - x - 1
+        """
+        from hilbert_modular_forms.weight import WeightRepresentation
+        return WeightRepresentation(self._algebra, self._weight)
+
+    def base_ring(self):
+        r"""
+        Return the field over which the homology is computed: `\QQ` in
+        parallel weight, and otherwise the field of definition of `W_k` (see
+        :meth:`~hilbert_modular_forms.weight.WeightRepresentation.base_ring`).
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import ShimuraCurveHomology, indefinite_quaternion_algebra
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: B = indefinite_quaternion_algebra(F, [F.ideal(2)])
+            sage: ShimuraCurveHomology(B, 1, 4).base_ring(), ShimuraCurveHomology(B, 1, [2, 4]).base_ring() is F
+            (Rational Field, True)
+        """
+        if self._weighted:
+            return self.weight_representation().base_ring()
+        return QQ
+
+    @cached_method
+    def _identity_of_weight(self):
+        r"""
+        Return the identity matrix of the size of `W_k`.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import ShimuraCurveHomology, indefinite_quaternion_algebra
+            sage: x = polygen(QQ, 'x')
+            sage: B = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3])
+            sage: ShimuraCurveHomology(B, 5, 6)._identity_of_weight().dimensions()
+            (5, 5)
+        """
+        W = self.weight_representation()
+        one = identity_matrix(W.base_ring(), W.dimension())
+        one.set_immutable()
+        return one
+
+    def _rho(self, x):
+        r"""
+        Return the matrix `\rho(x)` of a nonzero element ``x`` of the algebra
+        on `W_k`, acting on the right on row vectors.
+
+        EXAMPLES:
+
+        An element of reduced norm 5 acts in weight 4 over `\QQ` with
+        determinant `5^3`::
+
+            sage: from hilbert_modular_forms import ShimuraCurveHomology, indefinite_quaternion_algebra
+            sage: x = polygen(QQ, 'x')
+            sage: B = indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3])
+            sage: i, j, k = B.gens()
+            sage: (2 + j).reduced_norm(), ShimuraCurveHomology(B, 5, 4)._rho(2 + j).det()
+            (5, 125)
+        """
+        return self.weight_representation().action(x)
 
     def group(self):
         r"""
@@ -1307,7 +1954,7 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
             x^8 - 8*x^6 + 24*x^4 - 32*x^2 + 16
         """
         offsets = self._offsets()
-        T = matrix(QQ, offsets[-1], offsets[-1])
+        T = matrix(self.base_ring(), offsets[-1], offsets[-1])
         for (i, j), M in blocks.items():
             if M.nrows() and M.ncols():
                 T.set_block(offsets[i], offsets[j], M)
@@ -1319,7 +1966,10 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
         Return the terms, in the format of
         :meth:`ShimuraCurveComponent._free_map`, of the map `(x, \gamma)
         \mapsto (\lambda^\iota x, \lambda^{-1} \gamma \lambda)` from the
-        component ``i`` to the component ``j``.
+        component ``i`` to the component ``j``; in weight `k`, of the map `(x
+        \otimes v, \gamma) \mapsto (\lambda^\iota x \otimes v\rho(\lambda),
+        \lambda^{-1} \gamma \lambda)` (in the format of
+        :meth:`ShimuraCurveComponent._free_map_with_weight`).
 
         INPUT:
 
@@ -1348,10 +1998,11 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
         conjugate = lam.conjugate()
         nu = lam.reduced_norm()
         images = self._images(_adjugate(self._splitting()(lam)))
+        action = (self._rho(lam),) if self._weighted else ()
         terms = []
         for g in source.group()._presentation_data()[0]:
             delta = conjugate * Rs.element(g) * lam / nu
-            terms.append([(images, Gt._reduce(Rt.vector(delta)))])
+            terms.append([(images, Gt._reduce(Rt.vector(delta))) + action])
         return terms
 
     @cached_method
@@ -1515,6 +2166,10 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
         j, lambdas, words = self._transfer(i, P, 1, general)
         phi = self._splitting()
         images = [self._images(_adjugate(phi(lam))) for lam in lambdas]
+        if self._weighted:
+            actions = [self._rho(lam) for lam in lambdas]
+            return j, [[(images[a], row[a], actions[a]) for a in range(len(lambdas))]
+                       for row in words]
         return j, [[(images[a], row[a]) for a in range(len(lambdas))] for row in words]
 
     def _atkin_lehner_terms(self, i, P, general=False):
@@ -1578,8 +2233,9 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
                     t[r] = target if r == k else L.image(data, t[r])
                 images[m] = P1._number(t)
                 covered += 1
+            action = (self._rho(lam),) if self._weighted else ()
             for r, row in enumerate(words):
-                terms[r].append((images, row[a]))
+                terms[r].append((images, row[a]) + action)
         if covered != d:
             raise RuntimeError("the representatives do not match the points")
         return j, terms
@@ -1673,6 +2329,10 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
         :mod:`~hilbert_modular_forms.quaternionic_forms` for the definite
         case).
 
+        In weight `k` the eigenvalues are those of the Hilbert newforms, of
+        size at most `2 N(\mathfrak p)^{(w-1)/2}` with `w = \max k_i` at the
+        primes that divide neither the level nor the discriminant.
+
         INPUT:
 
         - ``P`` -- a prime ideal, or a generator of it
@@ -1685,6 +2345,16 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
             sage: H = ShimuraCurveHomology(B)
             sage: H.hecke_matrix(3).charpoly(), H.hecke_matrix(7).charpoly()
             (x^2 + 4*x + 4, x^2 - 2*x + 1)
+
+        In weight 4, the same algebra gives the two newforms of level 14 and
+        weight 4, `q - 2q^2 + 8q^3 + \cdots` and `q + 2q^2 - 2q^3 + \cdots`,
+        each twice::
+
+            sage: H = ShimuraCurveHomology(B, 1, 4)
+            sage: H.hecke_matrix(3).charpoly().factor()
+            (x - 8)^2 * (x + 2)^2
+            sage: [f.coefficient(3) for f in CuspForms(14, 4).newforms()]
+            [8, -2]
 
         Over `\QQ(\sqrt 3)` the prime above 2 exchanges the two curves::
 
@@ -1717,6 +2387,13 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
         At a prime of the discriminant, `W_\mathfrak p = -U_\mathfrak p`, as
         for the Hilbert newforms of weight 2 that are new at `\mathfrak p`.
 
+        In weight `k` the operator is divided by `N(\mathfrak Q)^{(w-2)/2}`,
+        where `w` is the largest entry of the weight, as in
+        :meth:`~hilbert_modular_forms.quaternionic_forms.QuaternionicModularForms.atkin_lehner_operator`;
+        then `W_\mathfrak Q^2 = S_\mathfrak Q/N(\mathfrak Q)^{w-2}`, and
+        `W_\mathfrak p = -U_\mathfrak p/N(\mathfrak p)^{(w-2)/2}` at a prime
+        of the discriminant.
+
         INPUT:
 
         - ``P`` -- a prime ideal that divides the level or the discriminant,
@@ -1734,10 +2411,18 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
             [x^2 - 2*x + 1, x^2 + 2*x + 1, x^2 - 2*x + 1]
             sage: E = EllipticCurve('30a'); [E.ap(p) for p in [2, 3, 5]]
             [-1, 1, -1]
+
+        In weight 4, `W_5` is an involution, and so is `W_2`::
+
+            sage: H = ShimuraCurveHomology(indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3]), 5, 4)
+            sage: [H.atkin_lehner_matrix(p)^2 == 1 for p in [2, 5]]
+            [True, True]
         """
         P = self._check_prime(P)
+        w = max(self._weight)
         if P.divides(self._algebra.discriminant()):
             W = -self.hecke_matrix(P)
+            Q = P
         elif P.divides(self._level):
             components = self.components()
             blocks = {}
@@ -1745,8 +2430,11 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
                 j, terms = self._atkin_lehner_terms(i, P)
                 blocks[i, j] = C._operator(terms, components[j])
             W = self._assemble(blocks)
+            Q = P ** self._level.valuation(P)
         else:
             raise ValueError("the prime must divide the level or the discriminant")
+        if w > 2:
+            W = W / Q.norm() ** ((w - 2) // 2)
         W.set_immutable()
         return W
 
@@ -1827,6 +2515,15 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
         central character are those that `S_\mathfrak a` fixes for all
         `\mathfrak a`.
 
+        In weight `k`, `S_\mathfrak a (x \otimes v, \gamma) = (\lambda^\iota x
+        \otimes v\rho(\lambda), \lambda^{-1}\gamma\lambda)`; this is normalized
+        as in
+        :meth:`~hilbert_modular_forms.quaternionic_forms.QuaternionicModularForms.central_operator`,
+        so that a principal ideal `\mathfrak a` acts as `N(\mathfrak
+        a)^{w-2}`, where `w` is the largest entry of the weight, and the forms
+        with trivial central character are those on which `S_\mathfrak a`
+        acts as `N(\mathfrak a)^{w-2}` for all `\mathfrak a`.
+
         INPUT:
 
         - ``a`` -- a nonzero fractional ideal, or a generator of it
@@ -1843,10 +2540,24 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
             sage: S = H.central_operator(F.primes_above(2)[0])
             sage: S^2 == 1, S == H.central_operator(F.primes_above(3)[0])
             (True, True)
+
+        In weight 4 the square of the prime `P_2` above 2 is `(2)`, so
+        `S_{P_2}^2 = S_{(2)} = 4^2`. The ideal `P_3 P_2^{-1}`, where `P_3` is
+        a prime above 3, is principal of norm `3/2`, so `S_{P_3} = (3/2)^2
+        S_{P_2}`::
+
+            sage: H = ShimuraCurveHomology(indefinite_quaternion_algebra(F, [F.primes_above(3)[0]]), 1, 4)
+            sage: P2, P3 = F.primes_above(2)[0], F.primes_above(3)[0]
+            sage: S = H.central_operator(P2)
+            sage: S^2 == 16, H.central_operator(2) == 16, H.central_operator(P3) == (3/2)^2 * S
+            (True, True, True)
         """
         b = self._central_ideal(a)
+        w = max(self._weight)
         if b is None:
-            T = identity_matrix(QQ, self.dimension())
+            T = identity_matrix(self.base_ring(), self.dimension())
+            if w > 2:
+                T = T * self._algebra.base_ring().ideal(a).norm() ** (w - 2)
             T.set_immutable()
             return T
         components = self.components()
@@ -1858,7 +2569,11 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
             L = C.ideal() * components[j].ideal().inverse() * b
             lam = self._group._lattice_element_of_norm(L, s)
             blocks[i, j] = C._operator(self._single_terms(i, j, lam), components[j])
-        return self._assemble(blocks)
+        T = self._assemble(blocks)
+        if w > 2:
+            T = T * (self._algebra.base_ring().ideal(a).norm() / b.norm()) ** (w - 2)
+            T.set_immutable()
+        return T
 
     @cached_method
     def _plus_basis(self):
@@ -1875,6 +2590,8 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
             1
         """
         W = self.star_involution_matrix()
+        if self._weighted:
+            return _fixed_part(identity_matrix(self.base_ring(), W.nrows()), W)
         return _saturated((W - 1).left_kernel().basis_matrix())
 
     def plus_dimension(self):
@@ -1959,6 +2676,7 @@ class ShimuraCurveHomology(UniqueRepresentation, SageObject):
             [1]
         """
         basis = self._plus_basis()
-        T = basis.solve_left(basis * T)
+        pivots = tuple(basis.pivots()) if self._weighted else None
+        T = _coordinates(basis, basis * T, pivots)
         T.set_immutable()
         return T

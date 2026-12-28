@@ -12,8 +12,9 @@ newforms.
 When `F` has even degree, the space is computed with the definite method, as
 in Magma: there is a quaternion algebra `B` over `F` that is ramified at the
 real places and at no prime, and by the Jacquet--Langlands correspondence
-the Hecke operators on `S_2(\mathfrak N)` have the same matrices as those on
-the cuspidal quaternionic modular forms of level `\mathfrak N` on `B` (see
+the Hecke operators on `S_k(\mathfrak N)` have the same matrices as those on
+the cuspidal quaternionic modular forms of weight `k` and level `\mathfrak
+N` on `B` (see
 :mod:`~hilbert_modular_forms.quaternionic_forms`). As in Sage's
 ``BrandtModule``, a form is a vector, not a `q`-expansion.
 
@@ -22,10 +23,12 @@ curves of [GV2011]_, as in Magma: there is a quaternion algebra `B` over `F`
 that is split at one real place and ramified at the other real places and
 at no prime, and the space is the `+1` part, for complex conjugation, of
 the homology of the Shimura curve of `B` of level `\mathfrak N` (see
-:mod:`~hilbert_modular_forms.shimura_curve`). So far this needs parallel
-weight 2. When the narrow class number `h^+` of `F` is larger than 1, the
-Shimura curve is a union of `h^+` curves, one for each narrow ideal class,
-and the Hecke operators move between them [Voi2010]_.
+:mod:`~hilbert_modular_forms.shimura_curve`). In a weight other than
+parallel weight 2, the homology has coefficients in the representation of
+`B^\times` that carries the weight, as in the definite method. When the
+narrow class number `h^+` of `F` is larger than 1, the Shimura curve is a
+union of `h^+` curves, one for each narrow ideal class, and the Hecke
+operators move between them [Voi2010]_.
 
 **Forms that are new at some primes.** Let `\mathfrak D` be a product of
 distinct primes that divide `\mathfrak N` exactly once. The option
@@ -64,13 +67,10 @@ newforms over `\QQ(\sqrt{10})` have the dimensions given in the LMFDB. Over
 `\QQ(\sqrt{-1})` such an orbit can split into two, as in the count of Voight
 at one level (see :class:`HilbertCuspFormsAmbient`).
 
-So far all the entries of the weight must be even, and when the number of
-primes of ``new_at`` and the degree of `F` have different parities (for
-example over a field of odd degree without ``new_at``), the weight must be
-parallel weight 2. Over `\QQ`, as a
-field of degree 1, the option ``new_at`` must then be given; for all the
-forms of a level, use Sage's ``ModularSymbols``. In parallel weight the
-Hecke matrices are rational. In a
+So far all the entries of the weight must be even. Over `\QQ`, as a field
+of degree 1, the option ``new_at`` must be given; for all the forms of a
+level, use Sage's ``ModularSymbols``. In parallel weight the Hecke matrices
+are rational. In a
 non-parallel weight `k` their entries lie in a number field `K`, the field
 of definition of `k` (see :mod:`~hilbert_modular_forms.weight`); over a
 quadratic field `F` this is `F` itself, and an element `c` of `F` stands for
@@ -274,11 +274,8 @@ def HilbertCuspForms(F, N, k=2, trivial_central_character=False, new_at=None):
       definite method; otherwise with a Shimura curve (see the top of this
       module).
 
-    So far every entry of the weight must be even. When the number of primes
-    of ``new_at`` and the degree of `F` have different parities, for example
-    over a field of odd degree without ``new_at``, the weight must be
-    parallel weight 2; over `\QQ`, ``new_at`` must then have at least two
-    primes.
+    So far every entry of the weight must be even. Over `\QQ`, ``new_at``
+    must be given.
 
     OUTPUT: a :class:`HilbertCuspFormsAmbient`
 
@@ -384,10 +381,6 @@ def HilbertCuspForms(F, N, k=2, trivial_central_character=False, new_at=None):
         Traceback (most recent call last):
         ...
         NotImplementedError: over QQ, give new_at, or use Sage's ModularSymbols for all the forms of a level
-        sage: HilbertCuspForms(Q, 22, 4, new_at=22)
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: when the number of primes of new_at and the degree of the field have different parities, only parallel weight 2 is available so far
         sage: HilbertCuspForms(Q, 44, new_at=2)
         Traceback (most recent call last):
         ...
@@ -655,6 +648,20 @@ class _DefiniteBackEnd(SageObject):
         """
         return self._forms.base_ring()
 
+    def weight_representation(self):
+        r"""
+        Return the representation of the algebra that carries the weight.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms.hilbert_cusp_forms import _DefiniteBackEnd
+            sage: x = polygen(QQ, 'x')
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: _DefiniteBackEnd(F, F.ideal(w + 3), (2, 4), False).weight_representation()
+            Weight representation of weight (2, 4) and dimension 3 over Number Field in w with defining polynomial x^2 - x - 1
+        """
+        return self._forms.weight_representation()
+
     def basis_matrix(self):
         r"""
         Return the matrix whose rows are the basis of the cusp forms, as
@@ -782,9 +789,8 @@ class _DefiniteBackEnd(SageObject):
 
 class _ShimuraBackEnd(SageObject):
     r"""
-    The method of Shimura curves for the Hilbert cusp forms of parallel
-    weight 2 and level `\mathfrak N` that are new at the primes of
-    `\mathfrak D`.
+    The method of Shimura curves for the Hilbert cusp forms of weight `k`
+    and level `\mathfrak N` that are new at the primes of `\mathfrak D`.
 
     Let `B` be the quaternion algebra over `F` that is split at the first
     real place and ramified at the other real places and at the primes of
@@ -793,9 +799,13 @@ class _ShimuraBackEnd(SageObject):
     Eichler--Shimura isomorphism, the forms are the `+1` part, for complex
     conjugation, of the homology of the Shimura curve of `B` of level
     `\mathfrak N/\mathfrak D` (see
-    :mod:`~hilbert_modular_forms.shimura_curve`). The basis is made of
-    integer vectors in the coordinates of the homology, saturated and reduced
-    with LLL; in the examples the Hecke matrices have integer entries.
+    :mod:`~hilbert_modular_forms.shimura_curve`); in weight `k` the homology
+    has coefficients in the representation `W_k` of
+    :class:`~hilbert_modular_forms.weight.WeightRepresentation`. In parallel
+    weight 2 the basis is made of integer vectors in the coordinates of the
+    homology, saturated and reduced with LLL; in the examples the Hecke
+    matrices have integer entries. In other weights the basis is an echelon
+    form over the field of `W_k`.
 
     When the class group of `F` is not trivial, the space contains the
     forms with all central characters, as in the definite method. With
@@ -809,6 +819,8 @@ class _ShimuraBackEnd(SageObject):
     - ``N`` -- a nonzero integral ideal of `\ZZ_F`
     - ``D`` -- a product of distinct primes that divide ``N`` exactly once
     - ``trivial_central_character`` -- (default: ``False``) a boolean
+    - ``k`` -- (default: parallel weight 2) the weight, a tuple of even
+      integers `\geq 2`, one for each real place of `F`
 
     EXAMPLES:
 
@@ -830,8 +842,15 @@ class _ShimuraBackEnd(SageObject):
         sage: E = _ShimuraBackEnd(Q, Q.ideal(30), Q.ideal(6))
         sage: E.dimension(), E.hecke_matrix(Q.ideal(7)), E.atkin_lehner_matrix(Q.ideal(5))
         (1, [-4], [1])
+
+    In weight 4 at level 6, the newform `q - 2q^2 - 3q^3 + 4q^4 + 6q^5 +
+    \cdots`, with the Atkin--Lehner sign `+1` at 2::
+
+        sage: E = _ShimuraBackEnd(Q, Q.ideal(6), Q.ideal(6), k=(4,))
+        sage: E.dimension(), E.hecke_matrix(Q.ideal(5)), E.atkin_lehner_matrix(Q.ideal(2))
+        (1, [6], [1])
     """
-    def __init__(self, F, N, D, trivial_central_character=False):
+    def __init__(self, F, N, D, trivial_central_character=False, k=None):
         r"""
         Initialize ``self``.
 
@@ -854,15 +873,18 @@ class _ShimuraBackEnd(SageObject):
             [4, 2]
         """
         from hilbert_modular_forms.shimura_curve import ShimuraCurveHomology, _saturated
+        if k is None:
+            k = (2,) * F.degree()
         B = indefinite_quaternion_algebra(F, [P for P, _ in D.factor()])
-        H = ShimuraCurveHomology(B, N / D)
+        H = ShimuraCurveHomology(B, N / D, k)
         basis = H._plus_basis()
         if trivial_central_character:
-            fixed = identity_matrix(QQ, basis.nrows())
+            w = max(k)
+            fixed = identity_matrix(H.base_ring(), basis.nrows())
             for P in TotallyRealFieldData(F).narrow_class_primes(N):
-                S = H.central_operator_plus(P)
-                fixed = fixed.row_space().intersection((S - 1).left_kernel()).basis_matrix()
-            basis = _saturated(fixed) * basis
+                S = H.central_operator_plus(P) - P.norm() ** (w - 2)
+                fixed = fixed.row_space().intersection(S.left_kernel()).basis_matrix()
+            basis = _saturated(fixed, w == 2) * basis
         basis.set_immutable()
         self._homology = H
         self._basis = basis
@@ -916,7 +938,9 @@ class _ShimuraBackEnd(SageObject):
 
     def base_ring(self):
         r"""
-        Return the field of the entries of the Hecke matrices, `\QQ`.
+        Return the field of the entries of the Hecke matrices: `\QQ` in
+        parallel weight, and otherwise the field of definition of the weight
+        (see :mod:`~hilbert_modular_forms.weight`).
 
         EXAMPLES::
 
@@ -925,8 +949,25 @@ class _ShimuraBackEnd(SageObject):
             sage: Q = NumberField(x - 1, 'b')
             sage: _ShimuraBackEnd(Q, Q.ideal(6), Q.ideal(6)).base_ring()
             Rational Field
+            sage: F.<w> = NumberField(x^2 - x - 1)
+            sage: _ShimuraBackEnd(F, F.ideal(2), F.ideal(2), k=(2, 4)).base_ring() is F
+            True
         """
-        return QQ
+        return self._homology.base_ring()
+
+    def weight_representation(self):
+        r"""
+        Return the representation of the algebra that carries the weight.
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms.hilbert_cusp_forms import _ShimuraBackEnd
+            sage: x = polygen(QQ, 'x')
+            sage: Q = NumberField(x - 1, 'b')
+            sage: _ShimuraBackEnd(Q, Q.ideal(6), Q.ideal(6), k=(4,)).weight_representation()
+            Weight representation of weight 4 and dimension 3 over Rational Field
+        """
+        return self._homology.weight_representation()
 
     def basis_matrix(self):
         r"""
@@ -1012,7 +1053,7 @@ class _ShimuraBackEnd(SageObject):
                     previous, power = power, T * power - P.norm() * S * previous
             result = power if result is None else result * power
         if result is None:
-            result = identity_matrix(QQ, self.dimension())
+            result = identity_matrix(self.base_ring(), self.dimension())
         result.set_immutable()
         return result
 
@@ -1026,7 +1067,9 @@ class _ShimuraBackEnd(SageObject):
         - ``Q`` -- a divisor of the level that is coprime to its cofactor
 
         At a prime `\mathfrak p` of `\mathfrak D`, `W_\mathfrak p =
-        -U_\mathfrak p`.
+        -U_\mathfrak p/N(\mathfrak p)^{(w-2)/2}`, where `w` is the largest
+        entry of the weight (see
+        :meth:`~hilbert_modular_forms.shimura_curve.ShimuraCurveHomology.atkin_lehner_matrix`).
 
         EXAMPLES::
 
@@ -1038,7 +1081,7 @@ class _ShimuraBackEnd(SageObject):
             [1, -1, 1, -1]
         """
         H = self._homology
-        result = identity_matrix(QQ, self.dimension())
+        result = identity_matrix(self.base_ring(), self.dimension())
         for P, _ in Q.factor():
             result = result * self._on_space(H.atkin_lehner_matrix(P))
         result.set_immutable()
@@ -1676,6 +1719,41 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
         ....:               for q, _ in F.ideal(N).factor()))
         -124 1 1 True True
         244 2 2 True True
+
+    The Shimura curves also give the forms of higher weight. Over `\QQ`
+    with two primes in ``new_at``, the spaces agree with Sage's modular
+    symbols in weights 4 and 6; the Atkin--Lehner operators of modular
+    symbols are divided by `q^{e(k-2)/2}` at `q^e \| N`, as here::
+
+        sage: for N, k, D in [(6, 4, 6), (30, 4, 6), (10, 6, 10)]:
+        ....:     S = HilbertCuspForms(Q, N, k, new_at=D)
+        ....:     M = ModularSymbols(N, k, sign=1).cuspidal_subspace()
+        ....:     for p in prime_divisors(D):
+        ....:         M = M.new_subspace(p)
+        ....:     print(N, k, D, S.dimension(), M.dimension(),
+        ....:           all(S.hecke_polynomial(q) == M.hecke_polynomial(q) for q in primes(12)),
+        ....:           all(S.atkin_lehner_operator(q).charpoly()
+        ....:               == (M.atkin_lehner_operator(q^valuation(N, q)).matrix()
+        ....:                   / q^(valuation(N, q) * (k - 2) / 2)).charpoly()
+        ....:               for q in prime_divisors(N)))
+        6 4 6 1 1 True True
+        30 4 6 4 4 True True
+        10 6 10 3 3 True True
+
+    Over `\QQ(\sqrt 5)` at the prime level `3w - 1` of norm 11, the forms of
+    weights `(4, 4)`, `(2, 4)` and `(4, 2)` that are new at it come from a
+    Shimura curve, and they agree with the definite method::
+
+        sage: P = F.ideal(3*w - 1)
+        sage: for k in [(4, 4), (2, 4), (4, 2)]:
+        ....:     S = HilbertCuspForms(F, P, k, new_at=P)
+        ....:     T = HilbertCuspForms(F, P, k).new_subspace(P)
+        ....:     print(k, S.dimension(), T.dimension(),
+        ....:           all(S.hecke_polynomial(Q) == T.hecke_polynomial(Q)
+        ....:               for Q in F.primes_of_bounded_norm(20)))
+        (4, 4) 1 1 True
+        (2, 4) 1 1 True
+        (4, 2) 1 1 True
     """
     @staticmethod
     def __classcall__(cls, F, N, k=2, trivial_central_character=False, new_at=None):
@@ -1736,10 +1814,6 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
             if F.degree() == 1 and not factors:
                 raise NotImplementedError("over QQ, give new_at, or use Sage's "
                                           "ModularSymbols for all the forms of a level")
-            if any(t != 2 for t in k):
-                raise NotImplementedError("when the number of primes of new_at and the "
-                                          "degree of the field have different parities, "
-                                          "only parallel weight 2 is available so far")
         if any(t % 2 for t in k):
             raise NotImplementedError("only even weights are available so far")
         self._field = F
@@ -1815,7 +1889,7 @@ class HilbertCuspFormsAmbient(UniqueRepresentation, _HilbertCuspFormsSpace):
         """
         if (len(self._new_at.factor()) - self._field.degree()) % 2:
             return _ShimuraBackEnd(self._field, self._level, self._new_at,
-                                   self._trivial_central_character)
+                                   self._trivial_central_character, self._weight)
         return _DefiniteBackEnd(self._field, self._level, self._weight,
                                 self._trivial_central_character, self._new_at)
 
@@ -3837,8 +3911,7 @@ class HilbertHeckeOperator(SageObject):
         K = M.base_ring()
         if K is QQ:
             return M.eigenvalues()
-        forms = self._space.ambient().quaternionic_modular_forms()
-        phi = forms.weight_representation().complex_embedding()
+        phi = self._space.ambient()._back_end().weight_representation().complex_embedding()
         # the real embedding of K into the algebraic numbers that agrees with phi
         value = phi(K.gen())
         psi = min(K.embeddings(AA), key=lambda h: abs(h(K.gen()) - value))

@@ -125,6 +125,10 @@ DEFAULT_CENTER = (0.0731, 1.1347)
 # Relative tolerance of the geometric tests
 _TOLERANCE = 1e-9
 
+# The largest distance between the image of an end of a side and the end of
+# the partner side, in the unit disc, for sides that are paired
+_PAIRING_TOLERANCE = 1e-6
+
 # The largest number of lattice vectors that one search may return
 _MAX_VECTORS = 5 * 10 ** 5
 
@@ -1259,6 +1263,24 @@ class ArithmeticFuchsianGroup(UniqueRepresentation, SageObject):
             sage: elements, domain = ArithmeticFuchsianGroup(O)._domain()
             sage: len(elements) == len(domain['vertices']), domain['compact']
             (True, True)
+
+        TESTS:
+
+        Over `\QQ(\sqrt{10})`, for the algebra ramified at a prime above 3,
+        the second curve of level `(2, \sqrt{10})` belongs to the ideal `(5,
+        \sqrt{10})`. Its domain once had the right area up to `4 \cdot
+        10^{-9}`, but a tiny piece was not cut off, so that four sides were
+        not paired. The two curves belong to the same ideal class, so their
+        groups have the same signature::
+
+            sage: from hilbert_modular_forms import ShimuraCurveHomology
+            sage: F.<a> = NumberField(x^2 - 10)
+            sage: B = indefinite_quaternion_algebra(F, [F.ideal(3, a + 2)])
+            sage: H = ShimuraCurveHomology(B, F.ideal(2, a))
+            sage: [C.narrow_class_ideal() for C in H.components()]
+            [Fractional ideal (1), Fractional ideal (5, a)]
+            sage: [C.group().signature() for C in H.components()]
+            [(0, (2, 2, 2, 2, 2, 2, 3, 3)), (0, (2, 2, 2, 2, 2, 2, 3, 3))]
         """
         if '_domain_data' in self.__dict__:
             return self._domain_data
@@ -1292,8 +1314,12 @@ class ArithmeticFuchsianGroup(UniqueRepresentation, SageObject):
         while True:
             data = exterior()
             elements = {k: elements[k] for k in data['keys']}
-            if data['compact'] and \
-                    abs(data['area'] / (2 * math.pi) - target) < 1e-7 * max(1, target):
+            # a tiny missing piece hardly changes the area, so the sides must
+            # also be paired
+            area_found = data['compact'] and \
+                abs(data['area'] / (2 * math.pi) - target) < 1e-7 * max(1, target)
+            if area_found and self._pairing_error([elements[k] for k in data['keys']],
+                                                  data) < _PAIRING_TOLERANCE:
                 break
             if pairing_rounds < 50:
                 new = self._pairing_step([elements[k] for k in data['keys']], data)
@@ -1305,6 +1331,8 @@ class ArithmeticFuchsianGroup(UniqueRepresentation, SageObject):
             pairing_rounds = 0
             if data['compact']:
                 found = self._cut_vertices(data, elements, searched, add)
+                if not found and area_found:
+                    raise RuntimeError("the sides of the domain are not paired")
                 if not found:
                     raise RuntimeError("the area of the domain is %s instead of %s"
                                        % (data['area'] / (2 * math.pi), target))
@@ -1316,6 +1344,43 @@ class ArithmeticFuchsianGroup(UniqueRepresentation, SageObject):
         result = ([elements[k] for k in data['keys']], data)
         self._domain_data = result
         return result
+
+    def _pairing_error(self, elements, data):
+        r"""
+        Return the largest distance, in the unit disc, between the image of
+        an end of a side under the element of the side and the matching end
+        of the partner side; infinity if a side has no partner.
+
+        INPUT:
+
+        - ``elements`` -- the coordinates of the elements of the sides
+        - ``data`` -- the dictionary of :func:`_exterior_domain` for them,
+          for a compact exterior domain
+
+        EXAMPLES::
+
+            sage: from hilbert_modular_forms import ArithmeticFuchsianGroup, indefinite_quaternion_algebra, maximal_order
+            sage: x = polygen(QQ, 'x')
+            sage: O = maximal_order(indefinite_quaternion_algebra(NumberField(x - 1, 'a'), [2, 3]))
+            sage: G = ArithmeticFuchsianGroup(O)
+            sage: elements, data = G._domain()
+            sage: G._pairing_error(elements, data) < 1e-12
+            True
+        """
+        R = self._arithmetic
+        position = {key: t for t, key in enumerate(data['keys'])}
+        corners = data['vertices']
+        error = 0.0
+        for t, g in enumerate(elements):
+            s = position.get(R.key(R.conjugate(g)))
+            if s is None:
+                return math.inf
+            start, end = corners[t - 1], corners[t]
+            ends = (end, start) if s == t else (corners[s], corners[s - 1])
+            m = R.real_matrix(g)
+            error = max(error, abs(_act_on_disc(m, start) - ends[0]),
+                        abs(_act_on_disc(m, end) - ends[1]))
+        return error
 
     def _pairing_step(self, elements, data):
         r"""
@@ -1524,7 +1589,7 @@ class ArithmeticFuchsianGroup(UniqueRepresentation, SageObject):
                 ends = (corners[s], corners[s - 1])
                 fixed = None
             images = (_act_on_disc(m, start), _act_on_disc(m, end))
-            if any(abs(images[e] - ends[e]) > 1e-6 for e in range(2)):
+            if any(abs(images[e] - ends[e]) > _PAIRING_TOLERANCE for e in range(2)):
                 raise RuntimeError("the sides of the domain are not paired")
             first_side.append(len(vertices))
             vertices.append(start)

@@ -3,11 +3,11 @@
 This plan was approved on 23 December 2026. The research behind it is in
 [RESEARCH.md](RESEARCH.md).
 
-**Status:** Phases 0 to 10 are done. On 26 December 2026 the user chose two
+**Status:** Phases 0 to 11 are done. On 26 December 2026 the user chose two
 items of the backlog as the next phases: Shimura curves over fields of narrow
 class number greater than 1 (Phase 10, done on 26 December 2026) and higher
-weight on Shimura curves (Phase 11, next). Odd weights, left out of Phase 5,
-are still open (see "Backlog").
+weight on Shimura curves (Phase 11, done on 27 December 2026). Odd weights,
+left out of Phase 5, are still open (see "Backlog").
 
 ## Decisions
 
@@ -452,6 +452,101 @@ Answers of 23 December 2026 to the questions that came with the plan:
   - Over Q with D = 6 at level 25, the general operators between pieces
     give the same T_7, U_5 and W_25 as the code of Phase 9, and all the
     doctests of Phase 9 give the same results.
+- **Weight on Shimura curves (Phase 11).** The representation W_k of Phase
+  5 serves an indefinite algebra unchanged: Sym^{k_i−2} is the space of
+  harmonic polynomials of degree (k_i − 2)/2 on the trace zero quaternions,
+  with γ acting by P ↦ P(γ x γ̄), and the Laplacian of the reduced norm
+  needs no definite form. A symbol becomes (x ⊗ v, γ) with v in W_k, the
+  rule for a product is (x ⊗ v, γδ) = (x ⊗ v, δ) + (δx ⊗ δ·v, γ), with
+  δ·v = vρ(δ̄), and the boundary is ∂(x ⊗ v, g) = [gx ⊗ vρ(ḡ)] − [x ⊗ v].
+  T_p sends (x ⊗ v, γ) to Σ_a (λ̄_a x ⊗ vρ(λ_a), δ_a(γ)), and the
+  operators made from one element λ (U_p at p | D, W_∞, S_a and the
+  conjugations of Phase 10) send it to (λ̄x ⊗ vρ(λ), λ^{-1}γλ). Example:
+  over Q with D = 6 at level 1, the group has signature (0; 2, 2, 3, 3),
+  the homology in weight 4 has dimension 2, and its +1 part is the newform
+  of level 6 and weight 4, q − 2q² − 3q³ + 4q⁴ + 6q⁵ + ⋯.
+- **Scalings (Phase 11).** As in the definite method of Phase 6, W_Q is
+  divided by N(Q)^{(w−2)/2}, so W_Q² = 1 on the forms with trivial central
+  character; at p | D, W_p = −U_p/N(p)^{(w−2)/2}; S_a acts as N(a)^{w−2}
+  when a is principal. For an ideal a that is not principal, the code uses
+  an ideal b of the same class whose element it knows, and S_a =
+  (N(a)/N(b))^{w−2} S_b. With these choices Sage's Atkin–Lehner operators
+  over Q are q^{e(k−2)/2} times ours, and all the eigenvalues satisfy
+  |a(P)| ≤ 2N(P)^{(w−1)/2}.
+- **Speed in higher weight (Phase 11).** In weight 2 the bases are
+  saturated and reduced with LLL, so the Hecke matrices are integral. In
+  higher weight the rational matrices are larger and have large entries,
+  and the saturation took 53 of the 68 seconds of the homology and three
+  T_p over Q with D = 14, N = 25 in weight 6 (dimension 148). So in higher
+  weight the bases are reduced echelon forms, the coordinates of an image
+  are read off at the pivots (the code checks that the image lies in the
+  space), and the maps are dense FLINT matrices when they have at most
+  4·10⁶ entries (Sage's sparse rational matrices were the next cost). The
+  same computation now takes 4.4 seconds. The conjugations by the elements
+  λ_ε of Phase 10 and W_∞ are involutions on the homology, and the
+  conjugations commute there; so in higher weight their fixed parts are
+  the row spaces of V(X + 1), for their matrices X (with a check that
+  X² = 1), instead of kernels of X − 1. Over Q(√34) in weight (4, 4), on
+  a piece whose homology has dimension 276, the matrix of the conjugation
+  by the unit ε = 35 + 6√34 has entries of up to 382 bits; there the row
+  space takes 0.7 seconds of CPU time and the kernel 9 (reducing the basis
+  with LLL first did not make the kernel faster). With all these changes,
+  each of the four pieces of that space (level of norm 3 on the Shimura
+  curve, that is, level of norm 6 with the prime of norm 2 in `new_at`)
+  takes about 4 seconds for its homology and 3 to 4 for its fixed part,
+  and the whole +1 part, of dimension 272, about 12 seconds.
+- **A domain with a tiny missing piece (found in Phase 11).** The search
+  for the Dirichlet domain stopped as soon as the area of the exterior
+  domain matched the coarea up to 10⁻⁷. Over Q(√10), for the algebra
+  ramified at the prime (3, √10 + 2), the curve of the ideal (5, √10) (the
+  second curve at the level (2, √10)) got a domain whose area was right up
+  to 4·10⁻⁹, but one small piece near two vertices was not cut off: four
+  sides were off by 1.6·10⁻⁵ from their partners, and the side pairing
+  failed. Now the search also requires every side to be paired (the ends of
+  a side go to the ends of its partner up to 10⁻⁶); otherwise it goes on
+  cutting, and here it finds the signature (0; 2⁶, 3²) of the curve of the
+  ideal (2, √10), which is in the same class. A wrong domain could not give
+  wrong results before either: the side pairing, the angle sums and the
+  relations (exactly, in the order) are all checked, so it raised an error.
+- **Checks of Phase 11.** All of them agree.
+  - Over Q, against Sage's modular symbols, D = 6, 10 and 14 in weights 4
+    and 6 at the levels N = 1, 5, 7, 9, 11, 25 and 35 (D = 6) or 21, when
+    prime to D (32 spaces, up to dimension 74): the dimensions (the
+    homology has twice the dimension of the +1 part), T_p and U_p for
+    p < 30, W_q, W_q² = 1, the commutation of the T_p with each other and
+    with W_∞, and the Ramanujan bound, checked exactly with real algebraic
+    numbers.
+  - Over Q(√5), with one prime in `new_at`, against the new subspace of the
+    whole space from the definite method, at 8 levels of norm up to 44, in
+    weights (4, 4), (2, 4), (4, 2) and (6, 6) (30 spaces, up to dimension
+    7): the dimensions, T_P up to norm 32 and W_q.
+  - Over the cubic field 3.3.49.1, weight (4, 4, 4) at the primes of norm
+    7, 8 and 13: the new subspace of the whole space from the Shimura curve
+    against the definite method with `new_at=P` (dimensions 1, 2 and 3;
+    T_P up to norm 30 and W_P).
+  - Riemann–Roch at level 1 in weight (k, 2, 2), with k at the split
+    place: over 3.3.49.1, signature (0; 2, 3, 7), the dimensions are 0, 0
+    and 1 for k = 4, 6 and 12 (the first form has weight (12, 2, 2)); over
+    3.3.1101.1, signature (1; 2², 3⁵), they are 1, 7 and 12 for k = 2, 4
+    and 6; over 3.3.2057.1 (h^+ = 2), each group O_b^1/{±1} has signature
+    (2; 2⁶, 3⁴) and homology of dimensions 4, 26 and 38 = 2 · Riemann–Roch
+    in weights 2, 4 and 6, and the parts fixed by the conjugations have
+    dimensions 2, 14 and 18 on each piece: the values of Voight's
+    signature (1; 2⁵, 3²), which rule out the other signature of the same
+    coarea and genus, (1; 2, 3⁵) (12 and 22).
+  - Over real quadratic fields with h^+ > 1, with one prime in `new_at`,
+    against the definite method, with all central characters and with
+    trivial central character, in weights (4, 4), (2, 4) and (4, 2): the
+    dimensions, T_P up to norm 30 and W_q. Over Q(√3) (h = 1, h^+ = 2),
+    at the levels of norm 6 and 22 (30 spaces, up to dimension 20); over
+    Q(√10) (h = h^+ = 2), at the levels of norm 6, 9, 10 and 15, with each
+    prime of norm 2 or 3 in `new_at` (54 spaces, up to dimension 120);
+    over Q(√34) (h = 2, h^+ = 4), at the primes of norm 2 and 3 as levels,
+    so that the Shimura curves have level (1), in weights (4, 4), (2, 4)
+    and (4, 2) at the prime of norm 2 and (2, 4) and (4, 2) at the prime
+    of norm 3 (10 spaces, up to dimension 64). The levels with two primes
+    were left out over Q(√34): in weight (4, 4) the space at the level of
+    norm 6 already has dimension 272.
 
 ## What the research found
 
@@ -757,7 +852,7 @@ primes p ‖ N whose number has the parity of [F:Q], it gives the forms that
 are new at the primes of D, from the definite algebra ramified at D
 (*Phase 7*). When the number of these primes and [F:Q] have different
 parities, or over a field of odd degree without `new_at`, the forms come from
-a Shimura curve (*Phases 9 and 10*); so far this needs parallel weight 2.
+a Shimura curve (*Phases 9 and 10*), in every even weight (*Phase 11*).
 
 **`HilbertCuspFormsAmbient`** represents S_k(N): the Hilbert cusp forms of
 weight k for Γ_0(N) with trivial nebentypus, and all central characters
@@ -949,7 +1044,8 @@ commit message, and the user makes the commit.
     of seven benchmarks are the same as before Phase 8.
 - **Phase 9, Shimura curves:** full spaces in odd degree. *Done* for
   parallel weight 2 and narrow class number 1 (see "Findings during the
-  work"); Phase 10 removed the condition on the narrow class number.
+  work"); Phase 10 removed the condition on the narrow class number, and
+  Phase 11 the condition on the weight.
   - *Tests:* the examples of Greenberg–Voight (cubic fields of discriminant
     1101, 1369 and 961: signatures and Hecke eigenvalues of Tables 7.2–7.4)
     and the group of Voight's field of discriminant 2057 (narrow class
@@ -997,7 +1093,8 @@ commit message, and the user makes the commit.
     trivial central character; all the tests of Phase 9 give the same
     results.
 - **Phase 11, higher weight on Shimura curves** (Greenberg–Voight,
-  Section 3). For a weight k with all k_i even, the coefficients become
+  Section 3). *Done* on 27 December 2026 (see "Findings during the work").
+  For a weight k with all k_i even, the coefficients become
   Q[P^1(Z_F/N)] ⊗ W_k, where W_k = ⊗ Sym^{k_i−2} has a factor at every real
   place, the split place included, and S_k(DN)^{D-new} is the +1 part of the
   sum of the H_1(Γ(1)_b, K[P^1(Z_F/N)] ⊗ W_k), where K is the field of W_k
@@ -1062,9 +1159,9 @@ Work that is not planned in a phase yet, but may be done later:
 - **Odd degree:** since Phase 9, all the forms of parallel weight 2 come
   from Shimura curves, for example N = (1) over the cubic field of
   discriminant 1101, and since Phase 10 also over the fields of narrow class
-  number greater than 1, such as the field of discriminant 2057. In higher
-  weight the levels with no prime p ‖ N are still out of reach (Phase 11),
-  and so are the forms that are old at all the primes p ‖ N. A
+  number greater than 1, such as the field of discriminant 2057. Since
+  Phase 11 the same holds in every even weight, for example for the 7 forms
+  of weight (4, 2, 2) and level (1) over the field of discriminant 1101. A
   2025 paper by Hein, Tornaria and Voight (arXiv:2506.21981) seems to extend
   the definite method to more levels; it has not been read yet.
 - **Shimura curves:** the fundamental domain is computed in floating point

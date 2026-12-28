@@ -8,7 +8,7 @@ definite (Brandt matrix) method of Dembélé, Dembélé–Donnelly and Dembélé
 and, over fields of odd degree, the method of Shimura curves of
 Greenberg–Voight: the methods behind Magma's `HilbertCuspForms`.
 
-**Status:** Phases 0 to 10 of the plan are done: the package skeleton, the
+**Status:** Phases 0 to 11 of the plan are done: the package skeleton, the
 test data, the arithmetic of totally real fields (class groups and narrow
 class groups, totally positive units and generators, ζ_F(−1) and Eichler's
 mass formula), quaternion algebras over them (maximal and Eichler orders,
@@ -28,8 +28,10 @@ at one real place, the homology of its Shimura curves with Hecke and
 Atkin–Lehner operators, and with it all the forms of parallel weight 2 over
 fields of odd degree and narrow class number 1. Phase 10 removed the
 condition on the narrow class number: when it is h⁺ > 1, the Shimura curve
-has h⁺ pieces, one for each narrow ideal class. See `PLAN.md` for the plan
-and what comes next.
+has h⁺ pieces, one for each narrow ideal class. Phase 11 added higher
+weight on Shimura curves, so the package now gives the forms of every even
+weight, also over fields of odd degree. See `PLAN.md` for the plan and what
+comes next.
 
 ## Example: Hilbert cusp forms
 
@@ -134,9 +136,8 @@ Over a field of odd degree there is no quaternion algebra that is ramified
 only at the real places, so the definite method does not give all the forms
 of a level. There is an algebra that is split at one real place and
 ramified at the others, and the forms come from the homology of its Shimura
-curves (Greenberg–Voight). So far this needs parallel weight 2. Over the
-cubic field of discriminant 1101, the level 1 has one form, with the
-eigenvalues of Greenberg–Voight's Table 7.2:
+curves (Greenberg–Voight). Over the cubic field of discriminant 1101, the
+level 1 has one form, with the eigenvalues of Greenberg–Voight's Table 7.2:
 
     sage: L.<v> = NumberField(x^3 - x^2 - 9*x + 12)
     sage: S = HilbertCuspForms(L, 1)
@@ -226,6 +227,25 @@ weight k that are new at the prime where the quaternion algebra ramifies:
     sage: M = QuaternionicModularForms(QuaternionAlgebra(Q, -1, -11), 1, 6)
     sage: M.hecke_matrix(2).charpoly() == CuspForms(11, 6).new_subspace().hecke_polynomial(2)
     True
+
+The Shimura curves also give the forms of higher weight: the homology then
+has coefficients in the representation that carries the weight. With two
+primes in `new_at`, they give the newform of level 6 and weight 4, also at
+the primes 2 and 3 of the level:
+
+    sage: f, = HilbertCuspForms(Q, 6, 4, new_at=6).newforms()
+    sage: g, = CuspForms(6, 4).newforms()
+    sage: all(f.hecke_eigenvalue(p) == g.coefficient(p) for p in prime_range(30))
+    True
+
+Over the cubic field of discriminant 1101, the Shimura curve of level 1 has
+genus g = 1 and elliptic points of orders 2, 2, 3, 3, 3, 3 and 3. By the
+Riemann–Roch theorem it has (k − 1)(g − 1) + Σ ⌊k(e − 1)/(2e)⌋ forms of
+weight k, the sum running over the orders e of the elliptic points. These
+are the Hilbert cusp forms of weight (k, 2, 2): 7 for k = 4 and 12 for k = 6:
+
+    sage: [HilbertCuspForms(L, 1, [k, 2, 2]).dimension() for k in [4, 6]]
+    [7, 12]
 
 ## Example: the field and the quaternions
 

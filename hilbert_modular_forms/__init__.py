@@ -26,7 +26,8 @@ the level (phase 6), and the forms that are new at some primes that divide
 the level exactly once, which is what the definite method gives over fields
 of odd degree (phase 7), and the method of Shimura curves, which gives all
 the forms of parallel weight 2 over fields of odd degree (phase 9 for narrow
-class number 1, phase 10 for the other fields):
+class number 1, phase 10 for the other fields), and of every even weight
+(phase 11):
 
 - :func:`~hilbert_modular_forms.hilbert_cusp_forms.HilbertCuspForms`: the
   space `S_k(\mathfrak N)`, or its forms that are new at given primes, with
